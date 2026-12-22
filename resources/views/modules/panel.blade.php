@@ -1,0 +1,49 @@
+{{-- Record detail panel rendered inside the slide-in drawer (#dr). No layout. --}}
+@php
+    /** @var \Illuminate\Database\Eloquent\Model $record */
+    $columns = $def['columns'];
+    $heading = \App\Support\Modules::raw($columns[0], $record);
+    $heading = is_scalar($heading) ? (string) $heading : '#'.$record->getKey();
+@endphp
+
+<div class="chead" style="margin-bottom:14px">
+    <div>
+        <h3 style="font-size:16px;font-weight:800;margin:0">{{ $heading }}</h3>
+        <div class="sub">{{ $def['title'] }} · record #{{ $record->getKey() }}</div>
+    </div>
+    <button class="btnicon" type="button" data-close aria-label="Close panel"><x-icon name="x" /></button>
+</div>
+
+@foreach ($columns as $col)
+    @php
+        $type = $col['type'] ?? 'text';
+        $raw = \App\Support\Modules::raw($col, $record);
+    @endphp
+    <div class="row">
+        <div style="min-width:0">
+            <div class="lb">{{ $col['label'] }}</div>
+            @if ($type === 'pill')
+                <x-pill :status="is_scalar($raw) ? $raw : null" />
+            @else
+                <b>{{ \App\Support\Modules::value($col, $record) }}</b>
+            @endif
+        </div>
+    </div>
+@endforeach
+
+<div class="row">
+    <div style="min-width:0">
+        <div class="lb">Last updated</div>
+        <b>{{ $record->updated_at?->format('d M Y H:i') ?? '—' }}</b>
+    </div>
+</div>
+
+<div class="flex wrap" style="gap:8px;margin-top:16px">
+    @if (! empty($def['detail']))
+        <a class="bt" href="{{ route('modules.show', [$key, $record->getKey()]) }}"><x-icon name="doc" />Full record</a>
+    @endif
+    <button class="bt gh" type="button" data-act="copy-ref" data-ref="{{ $heading }}"><x-icon name="copy" />Copy reference</button>
+    <button class="bt gh" type="button" data-act="print"><x-icon name="prt" />Print</button>
+</div>
+
+<p class="sub" style="margin-top:14px">Actions taken from this panel are recorded in the audit log with the user, timestamp and reason.</p>
