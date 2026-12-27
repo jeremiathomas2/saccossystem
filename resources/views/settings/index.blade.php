@@ -11,17 +11,17 @@
             @method('PUT')
             <div class="field">
                 <label for="name">Registered name <span class="req">*</span></label>
-                <input class="inp" id="name" name="name" value="{{ old('name', $organization?->name ?? $institution['name']) }}" required>
+                <input class="inp" id="name" name="name" value="{{ old('name', $institution['name']) }}" required>
             </div>
             <div class="grid2">
-                <div class="field"><label for="short_name">Short name</label><input class="inp" id="short_name" name="short_name" value="{{ old('short_name', $organization?->short_name ?? $institution['short_name']) }}"></div>
-                <div class="field"><label for="registration_no">Registration number</label><input class="inp" id="registration_no" name="registration_no" value="{{ old('registration_no', $organization?->registration_no ?? $institution['registration_no']) }}"></div>
-                <div class="field"><label for="tin">TIN</label><input class="inp" id="tin" name="tin" value="{{ old('tin', $organization?->tin ?? $institution['tin']) }}"></div>
-                <div class="field"><label for="email">Email</label><input class="inp" id="email" name="email" type="email" value="{{ old('email', $organization?->email ?? $institution['email']) }}"></div>
-                <div class="field"><label for="phone">Phone</label><input class="inp" id="phone" name="phone" value="{{ old('phone', $organization?->phone ?? $institution['phone']) }}"></div>
-                <div class="field"><label for="address">Address</label><input class="inp" id="address" name="address" value="{{ old('address', $organization?->address ?? $institution['address']) }}"></div>
-                <div class="field"><label for="region">Region</label><input class="inp" id="region" name="region" value="{{ old('region', $organization?->region ?? $institution['region']) }}"></div>
-                <div class="field"><label for="district">District</label><input class="inp" id="district" name="district" value="{{ old('district', $organization?->district ?? $institution['district']) }}"></div>
+                <div class="field"><label for="short_name">Short name</label><input class="inp" id="short_name" name="short_name" value="{{ old('short_name', $institution['short_name']) }}"></div>
+                <div class="field"><label for="registration_no">Registration number</label><input class="inp" id="registration_no" name="registration_no" value="{{ old('registration_no', $institution['registration_no']) }}"></div>
+                <div class="field"><label for="tin">TIN</label><input class="inp" id="tin" name="tin" value="{{ old('tin', $institution['tin']) }}"></div>
+                <div class="field"><label for="email">Email</label><input class="inp" id="email" name="email" type="email" value="{{ old('email', $institution['email']) }}"></div>
+                <div class="field"><label for="phone">Phone</label><input class="inp" id="phone" name="phone" value="{{ old('phone', $institution['phone']) }}"></div>
+                <div class="field"><label for="address">Address</label><input class="inp" id="address" name="address" value="{{ old('address', $institution['address']) }}"></div>
+                <div class="field"><label for="region">Region</label><input class="inp" id="region" name="region" value="{{ old('region', $institution['region']) }}"></div>
+                <div class="field"><label for="district">District</label><input class="inp" id="district" name="district" value="{{ old('district', $institution['district']) }}"></div>
             </div>
             <button class="bt" type="submit">Save profile</button>
         </form>
@@ -34,7 +34,7 @@
         <div class="row"><div><b>{{ $security['session_timeout_minutes'] }} minutes</b><div class="lb">Session inactivity timeout</div></div></div>
         <div class="row"><div><b>{{ $security['password_min_length'] }} characters</b><div class="lb">Minimum password length</div></div></div>
         <div class="row"><div><b>{{ $security['password_expiry_days'] }} days</b><div class="lb">Password expiry</div></div></div>
-        <div class="row"><div><b>{{ money_short(0) }}</b><div class="lb">Default currency: {{ config('saccos.currency') }}</div></div></div>
+        <div class="row"><div><b>{{ config('saccos.currency') }}</b><div class="lb">Default currency</div></div></div>
     </div>
 
     <div class="c s12">
@@ -84,7 +84,7 @@
         <h3>Permission catalogue</h3>
         <div class="g">
             @foreach ($permissionGroups as $group => $permissions)
-                <div class="c s4">
+                <div class="subcard s4">
                     <h3>{{ $group }} <span class="more">{{ count($permissions) }}</span></h3>
                     @foreach ($permissions as $slug => $label)
                         <div class="row"><div><b>{{ $label }}</b><div class="lb">{{ $slug }}</div></div></div>

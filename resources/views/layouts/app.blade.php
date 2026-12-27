@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{{ $pageTitle ?? 'Dashboard' }} · {{ config('saccos.institution.short_name') }}</title>
+<title>{{ $pageTitle ?? 'Dashboard' }} · {{ institution('short_name') }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,8 +18,8 @@
     </div>
 </main>
 <div id="pg" aria-hidden="true"></div>
-<div class="ov" id="ov"></div>
-<aside class="dr" id="dr" aria-live="polite"></aside>
+<div class="ov" id="ov" aria-hidden="true"></div>
+<aside class="dr" id="dr" role="dialog" aria-modal="true" tabindex="-1" aria-label="Record details"></aside>
 <x-toast />
 @include('partials.flash')
 @stack('scripts')

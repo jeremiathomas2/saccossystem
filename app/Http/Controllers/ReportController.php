@@ -9,6 +9,7 @@ use App\Models\LoanProduct;
 use App\Models\Member;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
+use App\Models\ShareAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -78,7 +79,7 @@ class ReportController extends Controller
         return view('reports.print', [
             'title' => self::REPORTS[$report],
             'data' => $this->build($report),
-            'institution' => config('saccos.institution'),
+            'institution' => institution(),
             'generatedAt' => now(),
         ]);
     }
@@ -272,7 +273,7 @@ class ReportController extends Controller
             'rows' => $rows->map(fn ($b) => [
                 $b->name,
                 number_format($b->members_count),
-                number_format((float) \App\Models\ShareAccount::whereHas('member', fn ($m) => $m->where('branch_id', $b->id))->sum('balance'), 2),
+                number_format((float) ShareAccount::whereHas('member', fn ($m) => $m->where('branch_id', $b->id))->sum('balance'), 2),
                 number_format((float) SavingsAccount::where('branch_id', $b->id)->sum('balance'), 2),
                 number_format((float) Loan::where('branch_id', $b->id)->sum('outstanding_balance'), 2),
             ])->all(),

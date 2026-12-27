@@ -14,7 +14,13 @@
     --ok: #12b76a;
     --wa: #f79009;
     --er: #f04438;
+    /* Accessible text colours for status tints (WCAG AA at 11–13px). */
+    --ok-tx: #067647;
+    --wa-tx: #b54708;
+    --er-tx: #b42318;
     --sh: 0 1px 2px #1018280a;
+    --sh-hov: 0 18px 36px -22px #10182866;
+    --sh-pop: 0 22px 50px -20px #10182866;
     --bg-soft: #f2f4f9;
     /* Vertical room shared by every KPI / metric tile in the system, so all
        metric cards keep one consistent height. */
@@ -30,7 +36,12 @@
     --bd: #232b4a;
     --pr: #5b6cff;
     --prs: #5b6cff22;
+    --ok-tx: #6ee7b7;
+    --wa-tx: #fdb022;
+    --er-tx: #fda29b;
     --sh: 0 1px 2px #00000033;
+    --sh-hov: 0 18px 36px -22px #00000099;
+    --sh-pop: 0 22px 50px -20px #000000b3;
     --bg-soft: #0f1430;
     color-scheme: dark;
 }
@@ -75,14 +86,27 @@ button {
     cursor: pointer;
 }
 
-/* Focus rings are suppressed here — controls signal focus through their own
-   styling instead (.inp:focus border + shadow, .bt/.btnicon state colours). */
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-a:focus-visible {
+/* Keyboard focus is always visible; mouse clicks do not draw a ring. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--pr);
+    outline-offset: 2px;
+}
+
+.inp:focus-visible,
+.sr input:focus-visible {
     outline: none;
+}
+
+.linkish {
+    font: inherit;
+    color: var(--pr);
+    font-weight: 700;
+    padding: 2px 4px;
+    border-radius: 6px;
+}
+
+.linkish:hover {
+    text-decoration: underline;
 }
 
 svg {
@@ -272,7 +296,8 @@ h1 {
 }
 
 .ib:hover {
-    transform: rotate(-8deg) scale(1.08);
+    transform: translateY(-1px);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--pr) 18%, transparent);
 }
 
 .ib i {
@@ -353,17 +378,13 @@ h1 {
     color: #fff;
     border: 0;
     background-image: linear-gradient(120deg, var(--pr), #4258ff, var(--pr));
-    background-size: 200% 100%;
-    animation:
-        in 0.55s both,
-        sh 8s linear infinite;
+    animation: in 0.55s both;
 }
 
-/* rich hover interaction for analytics / KPI cards — lift + drop shadow only,
-   no border tint or ring so the card never looks outlined */
+/* restrained hover affordance for analytics / KPI cards */
 .c:hover {
-    translate: 0 -5px;
-    box-shadow: 0 22px 46px -22px #10182866;
+    translate: 0 -3px;
+    box-shadow: var(--sh-hov);
 }
 
 .c:hover .k {
@@ -373,7 +394,7 @@ h1 {
 
 .c.h:hover {
     border-color: transparent;
-    box-shadow: 0 24px 50px -18px color-mix(in srgb, var(--pr) 62%, transparent);
+    box-shadow: var(--sh-hov);
 }
 
 .c.h:hover .k,
@@ -401,10 +422,12 @@ h1 {
     white-space: nowrap;
 }
 
-@keyframes sh {
-    to {
-        background-position: -200% 0;
-    }
+.subcard {
+    border: 1px solid var(--bd);
+    border-radius: 14px;
+    padding: 14px;
+    background: var(--bg);
+    min-width: 0;
 }
 
 .c h3 {
@@ -475,11 +498,11 @@ h1 {
 
 .up {
     background: #12b76a1f;
-    color: var(--ok);
+    color: var(--ok-tx);
 }
 .dn {
     background: #f044381f;
-    color: var(--er);
+    color: var(--er-tx);
 }
 .flat {
     background: var(--prs);
@@ -639,10 +662,14 @@ td {
 }
 
 tbody tr {
-    cursor: pointer;
     transition: background 0.15s;
     animation: in 0.4s both;
     animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+tbody tr[data-panel],
+tbody tr[data-href] {
+    cursor: pointer;
 }
 
 tbody tr:hover {
@@ -653,6 +680,48 @@ td .rowactions {
     display: flex;
     gap: 6px;
     justify-content: flex-end;
+}
+
+th[aria-sort] {
+    padding: 0;
+}
+
+th[aria-sort] a,
+th[aria-sort] button {
+    width: 100%;
+    padding: 8px 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font: inherit;
+    color: inherit;
+    white-space: nowrap;
+}
+
+th[aria-sort] svg.cv,
+.cv.asc,
+.cv.desc {
+    width: 14px;
+    height: 14px;
+}
+
+th[aria-sort] svg.cv,
+.cv.asc,
+.cv.desc {
+    opacity: 0.45;
+    transition: transform 0.15s;
+}
+
+.cv.asc {
+    transform: rotate(180deg);
+}
+
+th[aria-sort='ascending'] svg.cv,
+th[aria-sort='descending'] svg.cv,
+.cv.asc,
+.cv.desc {
+    opacity: 1;
+    color: var(--pr);
 }
 
 /* ---------- pills / badges ---------- */
@@ -667,15 +736,15 @@ td .rowactions {
 
 .p-ok {
     background: #12b76a1f;
-    color: var(--ok);
+    color: var(--ok-tx);
 }
 .p-wa {
     background: #f790091f;
-    color: var(--wa);
+    color: var(--wa-tx);
 }
 .p-er {
     background: #f044381f;
-    color: var(--er);
+    color: var(--er-tx);
 }
 .p-in {
     background: var(--prs);
@@ -725,7 +794,7 @@ td .rowactions {
 }
 
 .bt:hover {
-    box-shadow: 0 6px 16px #001ced40;
+    box-shadow: 0 6px 16px color-mix(in srgb, var(--pr) 28%, transparent);
     transform: translateY(-1px);
 }
 
@@ -792,7 +861,7 @@ td .rowactions {
     background: var(--card);
     border: 1px solid var(--bd);
     border-radius: 14px;
-    box-shadow: 0 22px 50px -20px #10182866;
+    box-shadow: var(--sh-pop);
     padding: 6px;
     z-index: 26;
     opacity: 0;
@@ -853,7 +922,7 @@ td .rowactions {
 
 .mnu-pop a.rd,
 .mnu-pop button.rd {
-    color: var(--er);
+    color: var(--er-tx);
 }
 
 .mnu-pop a.rd:hover,
@@ -921,7 +990,7 @@ td .rowactions {
     border: 1px solid var(--bd);
     border-radius: 18px;
     padding: 8px;
-    box-shadow: 0 26px 60px -22px #10182866;
+    box-shadow: var(--sh-pop);
     transform: translateY(-10px) scale(0.97);
     transform-origin: top right;
     transition: transform 0.2s;
@@ -1025,7 +1094,7 @@ td .rowactions {
 }
 
 .pf-item.rd {
-    color: var(--er);
+    color: var(--er-tx);
 }
 
 .pf-item.rd:hover {
@@ -1072,7 +1141,7 @@ td .rowactions {
     border: 1px solid var(--bd);
     border-radius: 18px;
     padding: 8px;
-    box-shadow: 0 26px 60px -22px #10182866;
+    box-shadow: var(--sh-pop);
     transform: translateY(-10px) scale(0.97);
     transform-origin: top right;
     transition: transform 0.2s;
@@ -1142,7 +1211,7 @@ td .rowactions {
 
 .nt-ic.er {
     background: #f044381f;
-    color: var(--er);
+    color: var(--er-tx);
 }
 
 .nt-tx {
@@ -1248,11 +1317,18 @@ td .rowactions {
     transition: transform 0.3s;
     z-index: 30;
     overflow: auto;
-    box-shadow: -20px 0 40px #00000022;
+    box-shadow: var(--sh-pop);
 }
 
 .dr.on {
     transform: none;
+}
+
+/* The drawer takes programmatic focus on open; don't paint a focus ring
+   around the whole panel. */
+.dr:focus,
+.dr:focus-visible {
+    outline: none;
 }
 
 .ov {
@@ -1334,8 +1410,8 @@ td .rowactions {
     left: 50%;
     bottom: 28px;
     transform: translate(-50%, 90px);
-    background: var(--tx);
-    color: var(--bg);
+    background: #101828;
+    color: #fff;
     padding: 10px 18px;
     border-radius: 99px;
     display: flex;
@@ -1423,7 +1499,7 @@ textarea.inp {
 }
 
 .err {
-    color: var(--er);
+    color: var(--er-tx);
     font-size: 11.5px;
     margin-top: 4px;
 }
@@ -1480,6 +1556,40 @@ textarea.inp {
     min-width: 200px;
 }
 
+/* Module toolbars keep search, filters, Apply, Reset and Create on one
+   horizontal line; narrow viewports scroll sideways instead of stacking. */
+.filterbar.mod-filterbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding-bottom: 4px;
+}
+
+.filterbar.mod-filterbar .inp {
+    flex: 0 0 auto;
+}
+
+.filterbar.mod-filterbar .grow {
+    flex: 1 1 220px;
+    min-width: 220px;
+}
+
+.filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+    .filterbar.mod-filterbar .grow {
+        flex: 0 0 200px;
+        min-width: 200px;
+    }
+}
+
 /* ---------- alerts ---------- */
 .alert {
     border-radius: 14px;
@@ -1491,23 +1601,23 @@ textarea.inp {
 
 .alert.ok {
     background: #12b76a14;
-    color: var(--ok);
+    color: var(--ok-tx);
     border-color: #12b76a33;
 }
 .alert.er {
     background: #f0443814;
-    color: var(--er);
+    color: var(--er-tx);
     border-color: #f0443833;
 }
 .alert.wa {
     background: #f7900914;
-    color: var(--wa);
+    color: var(--wa-tx);
     border-color: #f7900933;
 }
 .alert.in {
     background: var(--prs);
     color: var(--pr);
-    border-color: #001ced22;
+    border-color: color-mix(in srgb, var(--pr) 20%, transparent);
 }
 
 .alert ul {
@@ -1701,6 +1811,17 @@ body.hd .rail {
     border: 1px solid var(--bd);
     font-size: 12.5px;
     font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.pager a:hover {
+    border-color: var(--pr);
+    color: var(--pr);
+}
+.pager span:not(.active > span):not(.muted) {
+    opacity: 0.45;
+    pointer-events: none;
 }
 .pager .active span {
     background: var(--pr);
@@ -1712,6 +1833,15 @@ body.hd .rail {
     color: var(--mu);
     padding: 30px 10px;
     font-size: 13px;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+}
+.empty svg {
+    width: 28px;
+    height: 28px;
+    color: var(--mu);
+    opacity: 0.6;
 }
 .sk {
     background: linear-gradient(90deg, var(--bd), var(--bg), var(--bd));
@@ -1852,9 +1982,18 @@ body.hd .rail {
     .rail .sp,
     .rail .hm,
     .tg,
-    .bn,
-    .gt {
+    .bn {
         display: none;
+    }
+    .rail .gt {
+        display: block;
+        width: 1px;
+        height: 24px;
+        margin: 0 4px;
+        flex: none;
+    }
+    .rail {
+        scrollbar-width: thin;
     }
     .nb::after {
         display: none;
@@ -1935,6 +2074,9 @@ body.hd .rail {
     /* the shared KPI height comes down with the rest of the small-screen scale */
     :root {
         --kpi-pad: 22px;
+    }
+    .auth .promo {
+        display: none;
     }
 }
 
@@ -2098,6 +2240,12 @@ body.hd .rail {
 
 .an-barx:hover {
     opacity: 0.82;
+}
+
+.an-barx:focus-visible,
+.an-seg:focus-visible {
+    outline: 2px solid var(--pr);
+    outline-offset: 2px;
 }
 
 .an-hit {
@@ -2294,6 +2442,25 @@ body.hd .rail {
     accent-color: var(--pr);
 }
 
+/* Header action controls stay together on one horizontal line. */
+.an-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+/* Reset and quick period presets share one dedicated horizontal row so they
+   always sit side by side instead of wrapping apart from the filters. */
+.an-presets {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 0 100%;
+    white-space: nowrap;
+}
+
 @media (max-width: 1100px) {
     .an-chart {
         min-height: 220px;
@@ -2314,8 +2481,122 @@ body.hd .rail {
     #an .filterbar .inp {
         width: 100%;
     }
-    #an .filterbar > span {
-        margin-left: 0 !important;
-        justify-content: flex-start;
+    .an-presets,
+    .an-head-actions {
+        flex: none;
+        width: 100%;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        padding-bottom: 2px;
+    }
+}
+
+/* ==========================================================================
+   Print — clean documents without navigation chrome or drawer backdrops
+   ========================================================================== */
+
+@media print {
+    :root,
+    :root[data-t='dark'] {
+        --bg: #fff;
+        --card: #fff;
+        --tx: #101828;
+        --mu: #475467;
+        --bd: #d0d5dd;
+        --pr: #001ced;
+        --prs: #001ced14;
+        --sh: none;
+        --sh-hov: none;
+        --sh-pop: none;
+        color-scheme: light;
+    }
+
+    body {
+        display: block;
+        background: #fff;
+        color: #101828;
+    }
+
+    .rail,
+    header,
+    #pg,
+    #flash,
+    .ts,
+    .ov,
+    .dr,
+    .filterbar,
+    .tabs,
+    .bt,
+    .btnicon,
+    .mnu,
+    .pager,
+    .an-tip,
+    .tdact,
+    .th-act {
+        display: none !important;
+    }
+
+    main {
+        padding: 0;
+    }
+
+    .c {
+        translate: none;
+    }
+
+    #v {
+        animation: none;
+    }
+
+    .c {
+        padding: 12px 0;
+        border: 0;
+        box-shadow: none;
+        animation: none;
+        break-inside: avoid;
+    }
+
+    .c.kpi,
+    .c.ank,
+    .c:has(> .k) {
+        padding: 10px 12px;
+    }
+
+    .c.h {
+        background: var(--pr);
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .tw {
+        overflow: visible;
+    }
+
+    table {
+        min-width: 0;
+    }
+
+    th,
+    td {
+        white-space: normal;
+    }
+
+    tbody tr {
+        animation: none;
+    }
+
+    body.print-drawer #v {
+        display: none !important;
+    }
+
+    body.print-drawer .dr {
+        display: block !important;
+        position: static;
+        width: 100%;
+        border: 0;
+        box-shadow: none;
+        padding: 0;
+        transform: none;
+        overflow: visible;
     }
 }

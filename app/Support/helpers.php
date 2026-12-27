@@ -1,6 +1,8 @@
 <?php
 
+use App\Models\Organization;
 use App\Models\SystemSetting;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 if (! function_exists('money')) {
     /**
@@ -100,7 +102,7 @@ if (! function_exists('reference')) {
     {
         $query = $modelClass::query();
 
-        if (in_array(\Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($modelClass), true)) {
+        if (in_array(SoftDeletes::class, class_uses_recursive($modelClass), true)) {
             $query->withTrashed();
         }
 
@@ -127,11 +129,32 @@ if (! function_exists('setting')) {
             if ($cache === null) {
                 $cache = SystemSetting::query()->pluck('value', 'key')->all();
             }
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return $default;
         }
 
         return $cache[$key] ?? $default;
+    }
+}
+
+if (! function_exists('institution')) {
+    /**
+     * Resolved institution profile (config defaults + saved overrides).
+     * Pass a key for a single value, or nothing for the full array.
+     */
+    function institution(?string $key = null, mixed $default = null): mixed
+    {
+        try {
+            $profile = Organization::profile();
+        } catch (Throwable) {
+            $profile = config('saccos.institution', []);
+        }
+
+        if ($key === null) {
+            return $profile;
+        }
+
+        return $profile[$key] ?? $default;
     }
 }
 

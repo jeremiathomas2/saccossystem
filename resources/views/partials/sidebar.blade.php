@@ -15,7 +15,7 @@
     };
 @endphp
 <nav class="rail" id="rail" aria-label="Main navigation">
-    <div class="bn"><div class="logo">S</div><b>{{ config('saccos.institution.short_name') }}</b></div>
+    <div class="bn"><div class="logo">S</div><b>{{ institution('short_name') }}</b></div>
     <button class="tg" id="ex" title="Expand or collapse menu" aria-label="Expand or collapse menu"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
     @foreach (config('saccos.nav') as $group)
         @php
@@ -43,9 +43,9 @@
             $groupActive = $rows->contains('active', true);
         @endphp
         @continue ($rows->isEmpty())
-        <div class="ng {{ $groupActive ? 'act' : '' }}">
+        <div class="ng open {{ $groupActive ? 'act' : '' }}">
             <div class="gt"></div>
-            <button class="gh" type="button" aria-expanded="false" aria-controls="ng-{{ $loop->index }}">
+            <button class="gh" type="button" aria-expanded="true" aria-controls="ng-{{ $loop->index }}">
                 <x-icon :name="$group['icon'] ?? 'o'" />
                 <span>{{ $group['group'] }}</span>
                 <x-icon name="cv" class="cv" />

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>{{ $pageTitle ?? 'Sign in' }} · {{ config('saccos.institution.short_name') }}</title>
+<title>{{ $pageTitle ?? 'Sign in' }} · {{ institution('short_name') }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -41,7 +41,7 @@
     /* Tooltip                                                             */
     /* ------------------------------------------------------------------ */
 
-    function showTip(wrap, html, event) {
+    function showTipAt(wrap, html, x, y) {
         let tip = wrap.querySelector('.an-tip');
         if (!tip) {
             tip = document.createElement('div');
@@ -52,13 +52,22 @@
         tip.classList.add('on');
 
         const rect = wrap.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
         const w = tip.offsetWidth;
         const h = tip.offsetHeight;
 
         tip.style.left = Math.max(6, Math.min(x + 14, rect.width - w - 6)) + 'px';
         tip.style.top = Math.max(6, y - h - 12) + 'px';
+    }
+
+    function showTip(wrap, html, event) {
+        const rect = wrap.getBoundingClientRect();
+        showTipAt(wrap, html, event.clientX - rect.left, event.clientY - rect.top);
+    }
+
+    function tipFromFocus(wrap, target, html) {
+        const wrapRect = wrap.getBoundingClientRect();
+        const r = target.getBoundingClientRect();
+        showTipAt(wrap, html, r.left - wrapRect.left + r.width / 2, r.top - wrapRect.top);
     }
 
     function hideTip(wrap) {
@@ -237,7 +246,8 @@
             svg += '<text class="an-axis an-strong" x="0" y="' + (y + rowH / 2 + 4) + '">' + esc(text) + '</text>';
             svg += '<rect class="an-track" rx="8" x="' + labelW + '" y="' + y + '" width="' + barMax + '" height="' + rowH + '"></rect>';
             svg += '<rect class="an-barx" rx="8" fill="' + color(i) + '" x="' + labelW + '" y="' + y + '" width="' + w.toFixed(1) +
-                '" height="' + rowH + '" data-hb="' + i + '"></rect>';
+                '" height="' + rowH + '" data-hb="' + i + '" tabindex="0" role="button" aria-label="' +
+                esc(label + ': ' + (spec.format === 'money' ? exact(values[i]) : num(values[i]))) + '"></rect>';
             svg += '<text class="an-axis an-value" x="' + (W - 4) + '" y="' + (y + rowH / 2 + 4) + '" text-anchor="end">' +
                 esc(spec.format === 'money' ? money(values[i]) : num(values[i])) + '</text>';
         });
@@ -250,12 +260,21 @@
 
         plot.querySelectorAll('[data-hb]').forEach((bar) => {
             const i = Number(bar.dataset.hb);
-            bar.addEventListener('mouseenter', (e) =>
-                showTip(plot, '<b>' + esc(spec.labels[i]) + '</b><span><i style="background:' + bar.getAttribute('fill') + '"></i>' +
-                    esc(spec.title || '') + '<b>' + esc(spec.format === 'money' ? exact(values[i]) : num(values[i])) + '</b></span>', e));
+            const html = '<b>' + esc(spec.labels[i]) + '</b><span><i style="background:' + bar.getAttribute('fill') + '"></i>' +
+                esc(spec.title || '') + '<b>' + esc(spec.format === 'money' ? exact(values[i]) : num(values[i])) + '</b></span>';
+            bar.addEventListener('mouseenter', (e) => showTip(plot, html, e));
             bar.addEventListener('mousemove', (e) => showTip(plot, plot.querySelector('.an-tip')?.innerHTML || '', e));
             bar.addEventListener('mouseleave', () => hideTip(plot));
-            bar.addEventListener('click', () => drill(spec.drillField || spec.drillDimension || 'loan_status', spec.labels[i]));
+            bar.addEventListener('focus', () => tipFromFocus(plot, bar, html));
+            bar.addEventListener('blur', () => hideTip(plot));
+            const activate = () => drill(spec.drillField || spec.drillDimension || 'loan_status', spec.labels[i]);
+            bar.addEventListener('click', activate);
+            bar.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    activate();
+                }
+            });
         });
 
         return { legend: null, sr: srTableValues(labels, values, spec.format) };
@@ -294,7 +313,8 @@
             svg += '<path class="an-seg" fill="' + color(i) + '" d="M' + x1.toFixed(2) + ',' + y1.toFixed(2) +
                 ' A' + r + ',' + r + ' 0 ' + large + ' 1 ' + x2.toFixed(2) + ',' + y2.toFixed(2) +
                 ' L' + x3.toFixed(2) + ',' + y3.toFixed(2) +
-                ' A' + inner + ',' + inner + ' 0 ' + large + ' 0 ' + x4.toFixed(2) + ',' + y4.toFixed(2) + ' Z" data-don="' + i + '"></path>';
+                ' A' + inner + ',' + inner + ' 0 ' + large + ' 0 ' + x4.toFixed(2) + ',' + y4.toFixed(2) +
+                ' Z" data-don="' + i + '" tabindex="0" role="button" aria-label="' + esc(labels[i]) + '"></path>';
         });
 
         svg += '<text class="an-center" x="' + c + '" y="' + (c - 2) + '" text-anchor="middle">' + esc(total) + '</text>';
@@ -321,12 +341,21 @@
         const tipFor = (i) => '<b>' + esc(spec.labels[i]) + '</b><span><i style="background:' + color(i) + '"></i>' +
             esc(spec.format === 'money' ? exact(values[i]) : num(values[i])) + ' · ' + ((values[i] / total) * 100).toFixed(1) + '%</span>';
 
-        donut.querySelectorAll('[data-don]').forEach((path) => {
+        donut.querySelectorAll('path[data-don]').forEach((path) => {
             const i = Number(path.dataset.don);
             path.addEventListener('mouseenter', (e) => showTip(plotWrap, tipFor(i), e));
             path.addEventListener('mousemove', (e) => showTip(plotWrap, tipFor(i), e));
             path.addEventListener('mouseleave', () => hideTip(plotWrap));
-            path.addEventListener('click', () => drill(spec.drillField || 'loan_status', spec.labels[i]));
+            path.addEventListener('focus', () => tipFromFocus(plotWrap, path, tipFor(i)));
+            path.addEventListener('blur', () => hideTip(plotWrap));
+            const activate = () => drill(spec.drillField || 'loan_status', spec.labels[i]);
+            path.addEventListener('click', activate);
+            path.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    activate();
+                }
+            });
         });
 
         legend.querySelectorAll('[data-don]').forEach((btn) => {
@@ -507,7 +536,12 @@
 
         form.querySelector('[data-an-reset]')?.addEventListener('click', (e) => {
             e.preventDefault();
-            location.href = form.dataset.action;
+            const target = form.dataset.action || form.getAttribute('action') || location.pathname;
+            if (window.SaccosNavigate) {
+                window.SaccosNavigate(target);
+            } else {
+                location.href = target;
+            }
         });
 
         form.querySelectorAll('[data-an-preset]').forEach((btn) => {

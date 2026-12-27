@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\AnalyticsService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -26,7 +27,7 @@ class AnalyticsController extends Controller
     /**
      * Aggregated analytics payload as JSON (used by the dashboard refresh flow).
      */
-    public function data(Request $request): \Illuminate\Http\JsonResponse
+    public function data(Request $request): JsonResponse
     {
         return response()->json($this->analytics()->build($request->all()));
     }
@@ -116,7 +117,7 @@ class AnalyticsController extends Controller
     {
         return response()->view('dashboard.print', [
             'data' => $this->analytics()->build($request->all()),
-            'institution' => config('saccos.institution'),
+            'institution' => institution(),
             'title' => 'Analytics summary',
             'generatedAt' => now(),
         ]);

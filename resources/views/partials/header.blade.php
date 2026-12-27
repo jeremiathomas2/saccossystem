@@ -16,7 +16,7 @@
             <input id="q" name="q" value="{{ request('q') }}" placeholder="Search members, loans, journals" aria-label="Global search">
         </form>
         <div class="hd-pop" id="nt">
-            <button class="ib" id="bell" type="button" data-hd-pop="nt" aria-haspopup="true" aria-expanded="false" aria-controls="nt-menu" aria-label="Notifications @if ($unread) ({{ $unread }} unread) @endif">
+            <button class="ib" id="bell" type="button" data-hd-pop="nt" aria-haspopup="menu" aria-expanded="false" aria-controls="nt-menu" aria-label="Notifications @if ($unread) ({{ $unread }} unread) @endif">
                 <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg>
                 @if ($unread)<i></i>@endif
             </button>
@@ -45,7 +45,7 @@
             </div>
         </div>
         <div class="hd-pop" id="md">
-            <button class="ib" id="th" type="button" data-hd-pop="md" aria-haspopup="true" aria-expanded="false" aria-controls="md-menu" aria-label="Switch theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+            <button class="ib" id="th" type="button" data-hd-pop="md" aria-haspopup="menu" aria-expanded="false" aria-controls="md-menu" aria-label="Switch theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
             <div class="hd-menu" id="md-menu" role="menu" aria-label="Appearance">
                 <div class="box">
                     <div class="hd-top"><b>Appearance</b></div>
@@ -56,7 +56,7 @@
             </div>
         </div>
         <div class="pf" id="pf">
-            <button class="av" id="pf-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="pf-menu" title="{{ $user?->name }} — {{ $roleName }}">{{ initials($user?->name) }}</button>
+            <button class="av" id="pf-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="pf-menu" title="{{ $user?->name }} — {{ $roleName }}">{{ initials($user?->name) }}</button>
             <div class="pf-menu" id="pf-menu" role="menu" aria-label="Account menu">
                 <div class="box">
                     <div class="pf-head">

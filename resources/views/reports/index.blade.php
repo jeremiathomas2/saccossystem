@@ -6,8 +6,10 @@
         @foreach ($reports as $key => $label)
             <a class="bt {{ $key === $current ? '' : 'gh' }}" href="{{ route('reports.index', ['report' => $key]) }}">{{ $label }}</a>
         @endforeach
-        <a class="bt gh" href="{{ route('reports.print', ['report' => $current]) }}" target="_blank" rel="noopener" style="margin-left:auto">Print</a>
-        <a class="bt gh" href="{{ route('reports.export', ['report' => $current]) }}">Export CSV</a>
+        <div class="filter-actions">
+            <a class="bt gh" href="{{ route('reports.print', ['report' => $current]) }}" target="_blank" rel="noopener"><x-icon name="print" />Print</a>
+            <a class="bt gh" href="{{ route('reports.export', ['report' => $current]) }}">Export CSV</a>
+        </div>
     </div>
 </div>
 

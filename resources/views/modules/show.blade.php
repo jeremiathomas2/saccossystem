@@ -8,6 +8,8 @@
 
 <div class="filterbar">
     <a class="bt gh" href="{{ route('modules.index', $key) }}">‹ Back to {{ $def['title'] }}</a>
+    <span style="flex:1"></span>
+    @include('modules.partials.record-bar')
 </div>
 
 <div class="g">

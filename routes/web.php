@@ -1,14 +1,15 @@
 <?php
 
+use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordController;
-use App\Http\Controllers\AnalyticsController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ModuleController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
@@ -35,10 +36,27 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/search', SearchController::class)->name('search');
 
+    // Staff administration lives under /m/users but is handled by a dedicated
+    // controller; these must be registered before the generic module routes.
+    Route::get('/m/users/create', [UserManagementController::class, 'create'])->name('users.create');
+    Route::post('/m/users', [UserManagementController::class, 'store'])->name('users.store');
+    Route::get('/m/users/{user}/edit', [UserManagementController::class, 'edit'])->name('users.edit');
+    Route::put('/m/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
+    Route::post('/m/users/{user}/suspend', [UserManagementController::class, 'suspend'])->name('users.suspend');
+    Route::post('/m/users/{user}/reactivate', [UserManagementController::class, 'reactivate'])->name('users.reactivate');
+    Route::post('/m/users/{user}/unlock', [UserManagementController::class, 'unlock'])->name('users.unlock');
+    Route::post('/m/users/{user}/disable-mfa', [UserManagementController::class, 'disableMfa'])->name('users.mfa.disable');
+    Route::post('/m/users/{user}/reset-password', [UserManagementController::class, 'resetPassword'])->name('users.password.reset');
+    Route::delete('/m/users/{user}', [UserManagementController::class, 'destroy'])->name('users.destroy');
+
     Route::get('/m/{module}/export', [ModuleController::class, 'export'])->name('modules.export');
     Route::get('/m/{module}', [ModuleController::class, 'index'])->name('modules.index');
     Route::post('/m/{module}', [ModuleController::class, 'store'])->name('modules.store');
     Route::get('/m/{module}/{id}/panel', [ModuleController::class, 'panel'])->name('modules.panel');
+    Route::post('/m/{module}/{id}/action/{action}', [ModuleController::class, 'action'])->name('modules.action');
+    Route::get('/m/{module}/{id}/edit', [ModuleController::class, 'edit'])->name('modules.edit');
+    Route::put('/m/{module}/{id}', [ModuleController::class, 'update'])->name('modules.update');
+    Route::delete('/m/{module}/{id}', [ModuleController::class, 'destroy'])->name('modules.destroy');
     Route::get('/m/{module}/{id}', [ModuleController::class, 'show'])->name('modules.show');
 
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');

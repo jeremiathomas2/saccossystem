@@ -67,7 +67,7 @@
 @endif
 
 <div class="flex wrap" style="gap:8px;margin-top:16px">
-    <button class="bt gh" type="button" data-act="print"><x-icon name="prt" />Print</button>
+    <button class="bt gh" type="button" data-act="print"><x-icon name="print" />Print</button>
     @unless ($standalone)
         <button class="bt gh" type="button" data-close>Close</button>
     @endunless

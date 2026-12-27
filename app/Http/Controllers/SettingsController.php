@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
+use App\Models\CashTransaction;
 use App\Models\Organization;
 use App\Models\Role;
+use App\Models\SuspiciousActivity;
 use App\Models\SystemSetting;
-use App\Models\User;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
@@ -26,14 +28,17 @@ class SettingsController extends Controller
             'roles' => $roles,
             'permissionGroups' => config('saccos.permission_groups'),
             'security' => config('saccos.security'),
-            'institution' => config('saccos.institution'),
+            'institution' => institution(),
         ]);
     }
 
     public function update(Request $request)
     {
         $user = auth()->user();
-        abort_unless($user->isSuperAdmin() || $user->hasPermission('settings.manage'), 403);
+        abort_unless(
+            $user->isSuperAdmin() || $user->hasPermission('settings.manage') || $user->hasPermission('organization.manage'),
+            403,
+        );
 
         $data = $request->validate([
             'name' => ['required', 'string'],
@@ -47,28 +52,28 @@ class SettingsController extends Controller
             'district' => ['nullable', 'string'],
         ]);
 
-        $organization = Organization::current();
-
-        if ($organization) {
-            $organization->update($data);
+        $organization = Organization::withTrashed()->first() ?? new Organization;
+        if ($organization->trashed()) {
+            $organization->restore();
         }
+        $organization->fill($data)->save();
 
         SystemSetting::put('institution_name', $data['name'], 'general', 'string');
 
-        \App\Models\ActivityLog::record('settings.update', 'Updated institutional profile');
+        ActivityLog::record('settings.update', 'Updated institutional profile');
 
         return back()->with('status', 'Institutional profile updated.');
     }
 
     public function intelligence()
     {
-        $suspicious = \App\Models\SuspiciousActivity::query()
+        $suspicious = SuspiciousActivity::query()
             ->selectRaw('type, count(*) as total, sum(amount) as amount')
             ->groupBy('type')
             ->orderByDesc('total')
             ->get();
 
-        $highValue = \App\Models\CashTransaction::query()
+        $highValue = CashTransaction::query()
             ->where('amount', '>=', 10000000)
             ->latest('transacted_at')
             ->limit(10)
@@ -79,10 +84,10 @@ class SettingsController extends Controller
             'pageSubtitle' => 'AML monitoring, suspicious transaction reporting and anomaly surveillance',
             'suspicious' => $suspicious,
             'highValue' => $highValue,
-            'openAlerts' => \App\Models\SuspiciousActivity::where('status', 'open')->count(),
-            'investigating' => \App\Models\SuspiciousActivity::where('status', 'investigating')->count(),
-            'reported' => \App\Models\SuspiciousActivity::where('status', 'reported')->count(),
-            'totalValue' => (float) \App\Models\SuspiciousActivity::sum('amount'),
+            'openAlerts' => SuspiciousActivity::where('status', 'open')->count(),
+            'investigating' => SuspiciousActivity::where('status', 'investigating')->count(),
+            'reported' => SuspiciousActivity::where('status', 'reported')->count(),
+            'totalValue' => (float) SuspiciousActivity::sum('amount'),
         ]);
     }
 }

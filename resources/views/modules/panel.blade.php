@@ -43,7 +43,27 @@
         <a class="bt" href="{{ route('modules.show', [$key, $record->getKey()]) }}"><x-icon name="doc" />Full record</a>
     @endif
     <button class="bt gh" type="button" data-act="copy-ref" data-ref="{{ $heading }}"><x-icon name="copy" />Copy reference</button>
-    <button class="bt gh" type="button" data-act="print"><x-icon name="prt" />Print</button>
+    <button class="bt gh" type="button" data-act="print"><x-icon name="print" />Print</button>
+    @php
+        $panelActions = $def['panel_actions'] ?? $def['row_actions'] ?? null;
+        $actor = auth()->user();
+        $canManage = fn ($perm) => $perm && ($actor?->isSuperAdmin() || $actor?->hasPermission($perm));
+        $managePerm = fn ($flag) => ($def[$flag] ?? null) === true ? ($def['permission'] ?? null) : ($def[$flag] ?? null);
+    @endphp
+    @if (is_callable($panelActions))
+        {!! $panelActions($record) !!}
+    @endif
+    @include('modules.partials.record-actions', ['record' => $record, 'variant' => 'panel'])
+    @if (! empty($def['editable']) && $canManage($managePerm('editable')))
+        <a class="bt gh" href="{{ route('modules.edit', [$key, $record->getKey()]) }}"><x-icon name="set" />Edit</a>
+    @endif
+    @if (! empty($def['deletable']) && $canManage($managePerm('deletable')))
+        <form method="POST" action="{{ route('modules.destroy', [$key, $record->getKey()]) }}" data-confirm="Delete this record? This cannot be undone." style="display:inline">@csrf @method('DELETE')
+            <button class="bt gh" type="submit"><x-icon name="x" />Delete</button>
+        </form>
+    @endif
 </div>
+
+@include('modules.partials.action-drawers', ['record' => $record])
 
 <p class="sub" style="margin-top:14px">Actions taken from this panel are recorded in the audit log with the user, timestamp and reason.</p>

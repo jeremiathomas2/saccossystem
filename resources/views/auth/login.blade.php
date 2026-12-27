@@ -75,18 +75,4 @@
         </div>
     </div>
 </div>
-<script>
-document.querySelectorAll('[data-fill]').forEach(function (b) {
-    b.addEventListener('click', function () {
-        var u = document.getElementById('username');
-        if (u) { u.value = b.dataset.fill; u.focus(); }
-    });
-});
-document.querySelectorAll('[data-pw]').forEach(function (b) {
-    b.addEventListener('click', function () {
-        var i = document.getElementById(b.dataset.pw);
-        if (i) { i.type = i.type === 'password' ? 'text' : 'password'; }
-    });
-});
-</script>
 @endsection

@@ -57,8 +57,11 @@
     window.toast = (msg, type = 'ok') => {
         const el = $('#ts');
         if (!el) return;
+        const isError = type === 'err';
         el.lastElementChild.textContent = msg;
-        el.classList.toggle('err', type === 'err');
+        el.classList.toggle('err', isError);
+        el.setAttribute('role', isError ? 'alert' : 'status');
+        el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
         el.classList.add('on');
         clearTimeout(toastTimer);
         toastTimer = setTimeout(() => el.classList.remove('on'), 3200);
@@ -81,19 +84,51 @@
     }
 
     /* ---------- drawer / modal ---------- */
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    let overlayTrigger = null;
+
     function openOverlay(el) {
         if (!el) return;
+        if (!el.classList.contains('on')) overlayTrigger = document.activeElement;
         el.classList.add('on');
         $('#ov')?.classList.add('on');
         document.body.style.overflow = 'hidden';
+        (el.querySelector(FOCUSABLE) || el).focus({ preventScroll: true });
     }
     function closeOverlays() {
+        const wasOpen = $$('.dr.on, .mo.on').length > 0;
         $$('.dr.on, .mo.on').forEach((e) => e.classList.remove('on'));
         $('#ov')?.classList.remove('on');
         document.body.style.overflow = '';
+        if (wasOpen) {
+            if (overlayTrigger && document.contains(overlayTrigger)) overlayTrigger.focus({ preventScroll: true });
+            overlayTrigger = null;
+        }
     }
     window.openOverlay = openOverlay;
     window.closeOverlays = closeOverlays;
+    window.SaccosNavigate = navigate;
+
+    function trapOverlayFocus(e) {
+        if (e.key !== 'Tab') return;
+        const active = $('.dr.on, .mo.on');
+        if (!active) return;
+        const items = $$(FOCUSABLE, active).filter((el) => el.offsetParent !== null);
+        if (!items.length) {
+            e.preventDefault();
+            active.focus({ preventScroll: true });
+            return;
+        }
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !active.contains(document.activeElement))) {
+            e.preventDefault();
+            last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
 
     window.drawer = (html) => {
         const dr = $('#dr');
@@ -118,6 +153,9 @@
     }
 
     function closeMenus() {
+        const focusedMenu = document.activeElement?.closest('.mnu-pop, .pf-menu, .hd-menu');
+        let focusTarget = null;
+
         $$('.mnu.open').forEach((mnu) => {
             mnu.classList.remove('open');
             const btn = $('[data-menu]', mnu);
@@ -142,8 +180,16 @@
             $('[aria-haspopup]', pop)?.setAttribute('aria-expanded', 'false');
         });
 
-        const active = document.activeElement;
-        if (active && active !== document.body && active.closest('.pf, .mnu, .hd-pop')) active.blur();
+        if (focusedMenu && document.contains(focusedMenu)) {
+            if (focusedMenu.classList.contains('mnu-pop')) {
+                focusTarget = $$('[data-menu]').find((b) => b.__pop === focusedMenu) || null;
+            } else if (focusedMenu.classList.contains('pf-menu')) {
+                focusTarget = $('#pf-btn');
+            } else {
+                focusTarget = focusedMenu.closest('.hd-pop')?.querySelector('[aria-haspopup]') || null;
+            }
+            if (focusTarget && document.contains(focusTarget)) focusTarget.focus({ preventScroll: true });
+        }
     }
 
     function toggleMenu(btn) {
@@ -279,7 +325,18 @@
 
         if (act === 'print') {
             closeMenus();
-            setTimeout(() => window.print(), 80);
+            const printingDrawer = !!el.closest('#dr');
+            document.body.classList.toggle('print-drawer', printingDrawer);
+            const done = () => {
+                document.body.classList.remove('print-drawer');
+                window.removeEventListener('afterprint', done);
+            };
+            window.addEventListener('afterprint', done);
+            setTimeout(() => {
+                window.print();
+                // Some browsers do not fire afterprint; clear on the next turn.
+                if (document.body.classList.contains('print-drawer')) setTimeout(done, 500);
+            }, 80);
             return;
         }
 
@@ -401,7 +458,9 @@
 
     /* ---------- delegated clicks ---------- */
     document.addEventListener('click', (e) => {
-        const groupBtn = e.target.closest('.gh');
+        // `.gh` is also the ghost-button variant (`.bt.gh`); only the sidebar
+        // group header — a `.gh` that is a direct child of `.ng` — toggles a group.
+        const groupBtn = e.target.closest('.ng > .gh');
         if (groupBtn) {
             e.preventDefault();
             const group = groupBtn.closest('.ng');
@@ -453,7 +512,7 @@
         if (modifier(e)) return;
 
         const row = e.target.closest('tbody tr[data-panel]');
-        if (row && !e.target.closest('td.tdact')) {
+        if (row && !e.target.closest('td.tdact, a[href]')) {
             e.preventDefault();
             openPanel(row.dataset.panel, row);
             return;
@@ -501,10 +560,53 @@
     });
 
     /* ---------- keyboard ---------- */
+    function menuContainer() {
+        const active = document.activeElement;
+        const open = $('.mnu-pop.open, .mnu.open > .mnu-pop, .pf.open .pf-menu, .hd-pop.open .hd-menu, .pf-menu:focus-within, .hd-menu:focus-within');
+        if (open && (!active || open.contains(active))) return open;
+        if (open && active?.hasAttribute('aria-haspopup') &&
+            open.closest('.mnu, .pf, .hd-pop')?.contains(active)) return open;
+        if (active) {
+            const parent = active.closest('.mnu-pop, .pf-menu, .hd-menu');
+            if (parent) return parent;
+        }
+        return null;
+    }
+
+    function moveMenuFocus(menu, where) {
+        const items = $$('[role="menuitem"], [role="menuitemradio"]', menu).filter((el) => el.offsetParent !== null);
+        if (!items.length) return;
+        const current = items.indexOf(document.activeElement);
+        let next;
+        if (where === 'first') next = 0;
+        else if (where === 'last') next = items.length - 1;
+        else {
+            const step = where === 'next' ? 1 : -1;
+            next = current === -1
+                ? (step > 0 ? 0 : items.length - 1)
+                : (current + step + items.length) % items.length;
+        }
+        items[next].focus();
+    }
+
     document.addEventListener('keydown', (e) => {
+        trapOverlayFocus(e);
+
         if (e.key === 'Escape') {
             closeMenus();
             closeOverlays();
+            return;
+        }
+
+        const menu = menuContainer();
+        if (!menu) return;
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            moveMenuFocus(menu, e.key === 'ArrowDown' ? 'next' : 'prev');
+        } else if (e.key === 'Home' || e.key === 'End') {
+            e.preventDefault();
+            moveMenuFocus(menu, e.key === 'Home' ? 'first' : 'last');
         }
     });
 
@@ -564,12 +666,25 @@
             }
 
             $$('th[data-sort]', table).forEach((th) => {
-                th.style.cursor = 'pointer';
-                th.addEventListener('click', () => {
+                th.dataset.dir = '';
+                th.setAttribute('aria-sort', 'none');
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.innerHTML = '<span></span><svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+                btn.firstElementChild.textContent = th.textContent.trim();
+                th.replaceChildren(btn);
+
+                const sort = () => {
                     const idx = Array.from(th.parentNode.children).indexOf(th);
                     const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
-                    $$('th', th.parentNode).forEach((x) => (x.dataset.dir = ''));
+                    $$('th[data-sort]', th.parentNode).forEach((x) => {
+                        x.dataset.dir = '';
+                        x.setAttribute('aria-sort', 'none');
+                        x.querySelector('.cv')?.classList.remove('asc');
+                    });
                     th.dataset.dir = dir;
+                    th.setAttribute('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+                    btn.querySelector('.cv')?.classList.toggle('asc', dir === 'asc');
                     const rows = $$('tr', tbody);
                     rows.sort((a, b) => {
                         const av = (a.children[idx]?.innerText || '').trim();
@@ -582,7 +697,8 @@
                         return dir === 'asc' ? cmp : -cmp;
                     });
                     rows.forEach((r) => tbody.appendChild(r));
-                });
+                };
+                btn.addEventListener('click', sort);
             });
         });
     }
@@ -606,6 +722,16 @@
         });
     }
 
+    function bindDemoFills(root) {
+        $$('[data-fill]', root).forEach((btn) => btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.fillTarget || 'username');
+            if (target) {
+                target.value = btn.dataset.fill;
+                target.focus();
+            }
+        }));
+    }
+
     function anim(root) {
         $$('.c', root).forEach((c, i) => c.style.setProperty('--i', i));
         $$('tbody tr', root).forEach((r, i) => r.style.setProperty('--i', i));
@@ -616,6 +742,7 @@
         bindConfirms(root);
         bindTables(root);
         bindPasswordToggles(root);
+        bindDemoFills(root);
         bindUnsaved(root);
         if (animate) anim(root);
         window.SaccosCharts?.hydrate(root);

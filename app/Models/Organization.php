@@ -35,4 +35,28 @@ class Organization extends Model
     {
         return static::query()->first();
     }
+
+    /**
+     * Institution details for display: config defaults overridden by the
+     * saved organization record, so profile edits propagate everywhere.
+     *
+     * @return array{name: string, short_name: string, registration_no: ?string, tin: ?string, email: ?string, phone: ?string, address: ?string, region: ?string, district: ?string}
+     */
+    public static function profile(): array
+    {
+        $profile = config('saccos.institution', []);
+
+        $organization = static::current();
+        if (! $organization) {
+            return $profile;
+        }
+
+        foreach (['name', 'short_name', 'registration_no', 'tin', 'email', 'phone', 'address', 'region', 'district'] as $field) {
+            if (filled($organization->{$field})) {
+                $profile[$field] = $organization->{$field};
+            }
+        }
+
+        return $profile;
+    }
 }

@@ -27,7 +27,8 @@
     td:first-child { font-weight: 700; }
     footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid #e5e7eb; color: #667085; font-size: 11px; display: flex; justify-content: space-between; }
     .actions { margin-top: 18px; }
-    .actions button { background: #001ced; color: #fff; border: 0; border-radius: 99px; padding: 9px 18px; font-weight: 700; cursor: pointer; }
+    .actions button { background: #001ced; color: #fff; border: 0; border-radius: 99px; padding: 9px 18px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+    .actions button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     @media print {
         body { padding: 0; }
         .actions { display: none; }
@@ -173,7 +174,7 @@
 </footer>
 
 <div class="actions">
-    <button type="button" onclick="window.print()">Print this summary</button>
+    <button type="button" onclick="window.print()"><x-icon name="print" />Print this summary</button>
 </div>
 </body>
 </html>

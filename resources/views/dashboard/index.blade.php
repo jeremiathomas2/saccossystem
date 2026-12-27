@@ -45,7 +45,9 @@
             </svg>
             <div class="tabs" style="margin-top:8px">
                 @foreach ($chart['series'] as $si => $series)
-                    <span style="padding:4px 12px;font-size:12.5px;font-weight:600;color:{{ $colors[$si % count($colors)] }}">● {{ $series['name'] }}</span>
+                    <span style="padding:4px 12px;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px">
+                        <i style="width:9px;height:9px;border-radius:3px;background:{{ $colors[$si % count($colors)] }};flex:none"></i>{{ $series['name'] }}
+                    </span>
                 @endforeach
             </div>
         </div>

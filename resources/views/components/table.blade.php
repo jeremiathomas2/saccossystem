@@ -4,6 +4,7 @@
     'statusColumn' => null,
     'firstBold' => true,
     'empty' => 'No records yet.',
+    'emptyAction' => null,
 ])
 
 {{-- Data table. Rows are arrays of pre-formatted cell values. --}}
@@ -33,7 +34,15 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ count($columns) }}"><div class="empty"><p>{{ $empty }}</p></div></td>
+                    <td colspan="{{ count($columns) }}">
+                        <div class="empty">
+                            <x-icon name="doc" />
+                            <p>{{ $empty }}</p>
+                            @if ($emptyAction)
+                                <a class="bt gh sm" href="{{ $emptyAction }}">Clear filters</a>
+                            @endif
+                        </div>
+                    </td>
                 </tr>
             @endforelse
         </tbody>

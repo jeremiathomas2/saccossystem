@@ -9,44 +9,59 @@
 */
 
 use App\Models\Account;
+use App\Models\ActionItem;
+use App\Models\ActivityLog;
 use App\Models\AiInsight;
 use App\Models\ApprovalRequest;
+use App\Models\AssetDepreciation;
 use App\Models\AuditFinding;
 use App\Models\BankAccount;
+use App\Models\BankReconciliation;
 use App\Models\Branch;
 use App\Models\Budget;
+use App\Models\BudgetLine;
 use App\Models\CashierShift;
+use App\Models\CashTransaction;
+use App\Models\CommitteeMember;
 use App\Models\ComplianceFinding;
 use App\Models\Department;
 use App\Models\Document;
 use App\Models\Employee;
-use App\Models\Expense;
 use App\Models\FixedAsset;
 use App\Models\InventoryItem;
 use App\Models\JournalEntry;
+use App\Models\JournalLine;
+use App\Models\LeaveRequest;
 use App\Models\Loan;
 use App\Models\LoanCollateral;
 use App\Models\LoanGuarantor;
 use App\Models\LoanProduct;
-use App\Models\LoanRepayment;
-use App\Models\Member;
+use App\Models\LoginHistory;
 use App\Models\Meeting;
+use App\Models\Member;
 use App\Models\Notification;
+use App\Models\Organization;
+use App\Models\Payroll;
 use App\Models\PortalActivity;
 use App\Models\ProcurementRequest;
-use App\Models\ActivityLog;
-use App\Models\Position;
 use App\Models\PurchaseOrder;
+use App\Models\Resolution;
 use App\Models\Risk;
+use App\Models\Role;
 use App\Models\SavingsAccount;
 use App\Models\SavingsProduct;
-use App\Models\SavingsTransaction;
 use App\Models\ShareAccount;
 use App\Models\ShareProduct;
 use App\Models\Supplier;
 use App\Models\SuspiciousActivity;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Services\AccountingService;
+use App\Services\CashierService;
+use App\Services\LoanService;
+use App\Services\SavingsService;
+use App\Services\ShareService;
+use Illuminate\Support\Facades\DB;
 
 $branchOptions = fn () => Branch::query()->orderBy('name')->pluck('name', 'id')->all();
 $memberOptions = fn () => Member::query()->orderBy('first_name')->limit(300)->get()
@@ -104,12 +119,16 @@ return [
         ],
         'store' => function (array $data) {
             $data['member_no'] = reference(Member::class, 'member_no', 'SC', 6);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $data['created_by'] = auth()->id();
             $data['joined_on'] ??= now()->toDateString();
 
             return Member::create($data);
         },
+        // Status transitions are governed by member.activate/member.exit, so the
+        // generic edit form must not expose the status field.
+        'editable' => 'member.update',
+        'update_exclude' => ['status'],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -145,7 +164,7 @@ return [
                 ['name' => 'shares', 'label' => 'Number of shares', 'type' => 'number', 'required' => true],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\ShareService::purchase(
+        'store' => fn (array $data) => ShareService::purchase(
             (int) $data['member_id'], (int) $data['share_product_id'], (int) $data['shares']
         ),
     ],
@@ -183,9 +202,37 @@ return [
                 ['name' => 'opening_deposit', 'label' => 'Opening deposit (TZS)', 'type' => 'number'],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\SavingsService::openAccount(
+        'store' => fn (array $data) => SavingsService::openAccount(
             (int) $data['member_id'], (int) $data['savings_product_id'], $data['branch_id'] ?? null, (float) ($data['opening_deposit'] ?? 0)
         ),
+        'actions' => [
+            'deposit' => [
+                'label' => 'Deposit',
+                'permission' => 'savings.transaction',
+                'visible' => fn (SavingsAccount $account) => $account->status === 'active',
+                'fields' => [
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'channel', 'label' => 'Channel', 'type' => 'select', 'options' => ['cashier' => 'Cashier', 'mobile_money' => 'Mobile money', 'bank_transfer' => 'Bank transfer'], 'default' => 'cashier'],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (SavingsAccount $account, array $data, $user) => SavingsService::deposit($account, (float) $data['amount'], $data['channel'] ?? 'cashier', $data['narration'] ?? null),
+                'submit' => 'Post deposit',
+                'success' => 'Deposit posted.',
+            ],
+            'withdraw' => [
+                'label' => 'Withdraw',
+                'permission' => 'savings.transaction',
+                'visible' => fn (SavingsAccount $account) => $account->status === 'active',
+                'fields' => [
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'channel', 'label' => 'Channel', 'type' => 'select', 'options' => ['cashier' => 'Cashier', 'mobile_money' => 'Mobile money', 'bank_transfer' => 'Bank transfer'], 'default' => 'cashier'],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (SavingsAccount $account, array $data, $user) => SavingsService::withdraw($account, (float) $data['amount'], $data['channel'] ?? 'cashier', $data['narration'] ?? null),
+                'submit' => 'Post withdrawal',
+                'success' => 'Withdrawal posted.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -223,10 +270,38 @@ return [
                 ['name' => 'term_months', 'label' => 'Term (months)', 'type' => 'number'],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\SavingsService::openAccount(
+        'store' => fn (array $data) => SavingsService::openAccount(
             (int) $data['member_id'], (int) $data['savings_product_id'], $data['branch_id'] ?? null,
             (float) ($data['opening_deposit'] ?? 0), isset($data['term_months']) ? (int) $data['term_months'] : null
         ),
+        'actions' => [
+            'deposit' => [
+                'label' => 'Deposit',
+                'permission' => 'deposit.transaction',
+                'visible' => fn (SavingsAccount $account) => $account->status === 'active',
+                'fields' => [
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'channel', 'label' => 'Channel', 'type' => 'select', 'options' => ['cashier' => 'Cashier', 'mobile_money' => 'Mobile money', 'bank_transfer' => 'Bank transfer'], 'default' => 'cashier'],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (SavingsAccount $account, array $data, $user) => SavingsService::deposit($account, (float) $data['amount'], $data['channel'] ?? 'cashier', $data['narration'] ?? null),
+                'submit' => 'Post deposit',
+                'success' => 'Deposit posted.',
+            ],
+            'withdraw' => [
+                'label' => 'Withdraw',
+                'permission' => 'deposit.transaction',
+                'visible' => fn (SavingsAccount $account) => $account->status === 'active',
+                'fields' => [
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'channel', 'label' => 'Channel', 'type' => 'select', 'options' => ['cashier' => 'Cashier', 'mobile_money' => 'Mobile money', 'bank_transfer' => 'Bank transfer'], 'default' => 'cashier'],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (SavingsAccount $account, array $data, $user) => SavingsService::withdraw($account, (float) $data['amount'], $data['channel'] ?? 'cashier', $data['narration'] ?? null),
+                'submit' => 'Post withdrawal',
+                'success' => 'Withdrawal posted.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -271,7 +346,43 @@ return [
                 ['name' => 'branch_id', 'label' => 'Branch', 'type' => 'select', 'options' => $branchOptions],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\LoanService::apply(auth()->user(), $data),
+        'store' => fn (array $data) => LoanService::apply(auth()->user(), $data),
+        'actions' => [
+            'decision' => [
+                'label' => 'Credit decision',
+                'permission' => 'loan.approve',
+                'visible' => fn (Loan $loan) => in_array($loan->status, ['submitted', 'under_review', 'recommended'], true),
+                'fields' => [
+                    ['name' => 'approved_amount', 'label' => 'Approved amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'decision', 'label' => 'Decision', 'type' => 'select', 'options' => ['approved' => 'Approve', 'rejected' => 'Reject'], 'default' => 'approved'],
+                    ['name' => 'comments', 'label' => 'Comments', 'type' => 'textarea'],
+                ],
+                'call' => fn (Loan $loan, array $data, $user) => LoanService::approve($loan, $user, (float) $data['approved_amount'], $data['decision'] ?? 'approved', $data['comments'] ?? null),
+                'submit' => 'Record decision',
+                'success' => 'Credit decision recorded.',
+            ],
+            'disburse' => [
+                'label' => 'Disburse',
+                'permission' => 'loan.disburse',
+                'visible' => fn (Loan $loan) => $loan->status === 'approved',
+                'confirm' => 'Disburse this loan? The proceeds will be posted to the ledger.',
+                'call' => fn (Loan $loan, array $data, $user) => LoanService::disburse($loan, $user),
+                'success' => 'Loan disbursed.',
+            ],
+            'repay' => [
+                'label' => 'Record repayment',
+                'permission' => 'loan.repay',
+                'visible' => fn (Loan $loan) => in_array($loan->status, ['disbursed', 'active', 'overdue'], true),
+                'fields' => [
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'channel', 'label' => 'Channel', 'type' => 'select', 'options' => ['cashier' => 'Cashier', 'mobile_money' => 'Mobile money', 'bank_transfer' => 'Bank transfer'], 'default' => 'cashier'],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (Loan $loan, array $data, $user) => LoanService::repay($loan, $user, (float) $data['amount'], $data['channel'] ?? 'cashier', $data['narration'] ?? null),
+                'submit' => 'Post repayment',
+                'success' => 'Repayment posted.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -306,9 +417,11 @@ return [
                 ['name' => 'national_id', 'label' => 'National ID'],
                 ['name' => 'relationship', 'label' => 'Relationship'],
                 ['name' => 'guaranteed_amount', 'label' => 'Guaranteed amount (TZS)', 'type' => 'number', 'required' => true],
-                ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['pending' => 'Pending', 'active' => 'Active', 'released' => 'Released']],
+                ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['pending' => 'Pending', 'accepted' => 'Accepted', 'released' => 'Released']],
             ],
         ],
+        'editable' => 'guarantee.manage',
+        'deletable' => 'guarantee.manage',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -333,7 +446,7 @@ return [
             ['label' => 'Status', 'field' => 'status', 'type' => 'pill'],
         ],
         'kpis' => [
-            ['label' => 'Trial balance', 'value' => fn () => money_short(\App\Models\JournalLine::sum('debit')), 'highlight' => true],
+            ['label' => 'Trial balance', 'value' => fn () => money_short(JournalLine::sum('debit')), 'highlight' => true],
             ['label' => 'Journals today', 'value' => fn () => number_format(JournalEntry::whereDate('entry_date', today())->count())],
             ['label' => 'Draft journals', 'value' => fn () => number_format(JournalEntry::whereIn('status', ['draft', 'pending'])->count())],
             ['label' => 'Posted journals', 'value' => fn () => number_format(JournalEntry::where('status', 'posted')->count())],
@@ -349,7 +462,17 @@ return [
                 ['name' => 'branch_id', 'label' => 'Branch', 'type' => 'select', 'options' => $branchOptions],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\AccountingService::postManual(auth()->user(), $data),
+        'store' => fn (array $data) => AccountingService::postManual(auth()->user(), $data),
+        'actions' => [
+            'reverse' => [
+                'label' => 'Reverse journal',
+                'permission' => 'journal.reverse',
+                'visible' => fn (JournalEntry $entry) => $entry->status === 'posted',
+                'confirm' => 'Reverse this journal entry? A reversing entry will be posted.',
+                'call' => fn (JournalEntry $entry, array $data, $user) => AccountingService::reverse($entry, $user),
+                'success' => 'Journal entry reversed.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -373,7 +496,7 @@ return [
         'kpis' => [
             ['label' => 'Open teller sessions', 'value' => fn () => number_format(CashierShift::where('status', 'open')->count()), 'highlight' => true],
             ['label' => 'Cash in hand', 'value' => fn () => money_short(CashierShift::where('status', 'open')->sum('expected_cash'))],
-            ['label' => 'Transactions today', 'value' => fn () => number_format(\App\Models\CashTransaction::whereDate('transacted_at', today())->count())],
+            ['label' => 'Transactions today', 'value' => fn () => number_format(CashTransaction::whereDate('transacted_at', today())->count())],
             ['label' => 'Over / short', 'value' => fn () => money_short(CashierShift::sum('variance'))],
         ],
         'form' => [
@@ -383,7 +506,36 @@ return [
                 ['name' => 'opening_balance', 'label' => 'Opening cash (TZS)', 'type' => 'number', 'required' => true],
             ],
         ],
-        'store' => fn (array $data) => \App\Services\CashierService::openShift(auth()->user(), (int) $data['branch_id'], (float) $data['opening_balance']),
+        'store' => fn (array $data) => CashierService::openShift(auth()->user(), (int) $data['branch_id'], (float) $data['opening_balance']),
+        'actions' => [
+            'transaction' => [
+                'label' => 'Record cash transaction',
+                'permission' => 'cashier.transaction',
+                'visible' => fn (CashierShift $shift) => $shift->status === 'open',
+                'fields' => [
+                    ['name' => 'type', 'label' => 'Type', 'type' => 'select', 'options' => ['miscellaneous' => 'Miscellaneous', 'deposit' => 'Deposit', 'withdrawal' => 'Withdrawal', 'loan_repayment' => 'Loan repayment', 'loan_disbursement' => 'Loan disbursement'], 'default' => 'miscellaneous'],
+                    ['name' => 'direction', 'label' => 'Direction', 'type' => 'select', 'options' => ['in' => 'Cash in', 'out' => 'Cash out'], 'default' => 'in'],
+                    ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'member_id', 'label' => 'Member', 'type' => 'select', 'options' => $memberOptions],
+                    ['name' => 'narration', 'label' => 'Narration', 'type' => 'textarea'],
+                ],
+                'call' => fn (CashierShift $shift, array $data, $user) => CashierService::record($shift, $data),
+                'submit' => 'Record',
+                'success' => 'Cash transaction recorded.',
+            ],
+            'close' => [
+                'label' => 'Close session',
+                'permission' => 'cashier.close',
+                'visible' => fn (CashierShift $shift) => $shift->status === 'open',
+                'fields' => [
+                    ['name' => 'counted_cash', 'label' => 'Counted cash (TZS)', 'type' => 'number', 'required' => true],
+                    ['name' => 'notes', 'label' => 'Notes', 'type' => 'textarea'],
+                ],
+                'call' => fn (CashierShift $shift, array $data, $user) => CashierService::closeShift($shift, $user, (float) $data['counted_cash'], $data['notes'] ?? null),
+                'submit' => 'Close session',
+                'success' => 'Teller session closed.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -407,8 +559,8 @@ return [
         'kpis' => [
             ['label' => 'Bank balances', 'value' => fn () => money_short(BankAccount::sum('balance')), 'highlight' => true],
             ['label' => 'Connected accounts', 'value' => fn () => number_format(BankAccount::count())],
-            ['label' => 'Pending reconciliation', 'value' => fn () => number_format(\App\Models\BankReconciliation::where('status', 'pending')->count())],
-            ['label' => 'Reconciled this month', 'value' => fn () => number_format(\App\Models\BankReconciliation::where('status', 'reconciled')->where('statement_date', '>=', now()->startOfMonth())->count())],
+            ['label' => 'Pending reconciliation', 'value' => fn () => number_format(BankReconciliation::where('status', 'pending')->count())],
+            ['label' => 'Reconciled this month', 'value' => fn () => number_format(BankReconciliation::where('status', 'reconciled')->where('statement_date', '>=', now()->startOfMonth())->count())],
         ],
         'form' => [
             'title' => 'Add bank account',
@@ -421,6 +573,7 @@ return [
                 ['name' => 'balance', 'label' => 'Opening balance (TZS)', 'type' => 'number'],
             ],
         ],
+        'editable' => 'payment.create',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -441,8 +594,8 @@ return [
         ],
         'kpis' => [
             ['label' => 'Approved budget', 'value' => fn () => money_short(Budget::where('status', 'approved')->sum('total_amount')), 'highlight' => true],
-            ['label' => 'Actual year to date', 'value' => fn () => money_short(\App\Models\BudgetLine::sum('actual_amount'))],
-            ['label' => 'Cost centres', 'value' => fn () => number_format(\App\Models\BudgetLine::distinct('cost_centre')->count('cost_centre'))],
+            ['label' => 'Actual year to date', 'value' => fn () => money_short(BudgetLine::sum('actual_amount'))],
+            ['label' => 'Cost centres', 'value' => fn () => number_format(BudgetLine::distinct('cost_centre')->count('cost_centre'))],
             ['label' => 'Budgets in draft', 'value' => fn () => number_format(Budget::where('status', 'draft')->count())],
         ],
         'form' => [
@@ -455,6 +608,15 @@ return [
                 ['name' => 'notes', 'label' => 'Notes', 'type' => 'textarea'],
             ],
         ],
+        'editable' => 'budget.create',
+        'update_exclude' => ['status'],
+        'deletable' => 'budget.create',
+        'destroy' => function ($budget) {
+            if ($budget->status !== 'draft') {
+                throw new RuntimeException('Only draft budgets can be deleted.');
+            }
+            $budget->delete();
+        },
     ],
 
     /* ------------------------------------------------------------------ */
@@ -477,8 +639,8 @@ return [
         ],
         'kpis' => [
             ['label' => 'Employees', 'value' => fn () => number_format(Employee::count()), 'highlight' => true],
-            ['label' => 'Payroll this month', 'value' => fn () => money_short(\App\Models\Payroll::where('period', now()->format('Y-m'))->sum('net'))],
-            ['label' => 'Pending leave requests', 'value' => fn () => number_format(\App\Models\LeaveRequest::where('status', 'pending')->count())],
+            ['label' => 'Payroll this month', 'value' => fn () => money_short(Payroll::where('period', now()->format('Y-m'))->sum('net'))],
+            ['label' => 'Pending leave requests', 'value' => fn () => number_format(LeaveRequest::where('status', 'pending')->count())],
             ['label' => 'Monthly payroll cost', 'value' => fn () => money_short(Employee::sum('gross_salary'))],
         ],
         'form' => [
@@ -498,10 +660,12 @@ return [
         ],
         'store' => function (array $data) {
             $data['employee_no'] = reference(Employee::class, 'employee_no', 'EMP', 4);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
 
             return Employee::create($data);
         },
+        'editable' => 'hr.manage',
+        'deletable' => 'hr.manage',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -524,7 +688,7 @@ return [
         'kpis' => [
             ['label' => 'Open requisitions', 'value' => fn () => number_format(ProcurementRequest::where('status', 'pending')->count()), 'highlight' => true],
             ['label' => 'Purchase orders', 'value' => fn () => number_format(PurchaseOrder::count())],
-            ['label' => 'Stock value', 'value' => fn () => money_short(InventoryItem::sum(\Illuminate\Support\Facades\DB::raw('quantity * unit_cost')))],
+            ['label' => 'Stock value', 'value' => fn () => money_short(InventoryItem::sum(DB::raw('quantity * unit_cost')))],
             ['label' => 'Suppliers', 'value' => fn () => number_format(Supplier::count())],
         ],
         'form' => [
@@ -538,11 +702,19 @@ return [
         ],
         'store' => function (array $data) {
             $data['request_no'] = reference(ProcurementRequest::class, 'request_no', 'PR', 4);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $data['requested_by'] = auth()->id();
             $data['status'] = 'pending';
 
             return ProcurementRequest::create($data);
+        },
+        'editable' => 'procurement.create',
+        'deletable' => 'procurement.create',
+        'destroy' => function ($request) {
+            if ($request->status !== 'pending') {
+                throw new RuntimeException('Only pending requisitions can be deleted.');
+            }
+            $request->delete();
         },
     ],
 
@@ -567,7 +739,7 @@ return [
         'kpis' => [
             ['label' => 'Total asset cost', 'value' => fn () => money_short(FixedAsset::sum('acquisition_cost')), 'highlight' => true],
             ['label' => 'Net book value', 'value' => fn () => money_short(FixedAsset::sum('net_book_value'))],
-            ['label' => 'Depreciation YTD', 'value' => fn () => money_short(\App\Models\AssetDepreciation::sum('amount'))],
+            ['label' => 'Depreciation YTD', 'value' => fn () => money_short(AssetDepreciation::sum('amount'))],
             ['label' => 'Assets in use', 'value' => fn () => number_format(FixedAsset::where('status', 'in_use')->count())],
         ],
         'form' => [
@@ -586,7 +758,7 @@ return [
         ],
         'store' => function (array $data) {
             $data['asset_code'] = reference(FixedAsset::class, 'asset_code', 'FA', 4);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $cost = (float) ($data['acquisition_cost'] ?? 0);
             $residual = (float) ($data['residual_value'] ?? 0);
             $data['net_book_value'] = $cost;
@@ -594,6 +766,13 @@ return [
             $data['status'] = 'in_use';
 
             return FixedAsset::create($data);
+        },
+        'editable' => 'asset.update',
+        'update' => function ($asset, array $data) {
+            $asset->fill($data);
+            // Keep net book value consistent with cost less accumulated depreciation.
+            $asset->net_book_value = round((float) $asset->acquisition_cost - (float) $asset->accumulated_depreciation, 2);
+            $asset->save();
         },
     ],
 
@@ -616,10 +795,10 @@ return [
             ['label' => 'Status', 'field' => 'status', 'type' => 'pill'],
         ],
         'kpis' => [
-            ['label' => 'Board members', 'value' => fn () => number_format(\App\Models\CommitteeMember::where('status', 'active')->count()), 'highlight' => true],
+            ['label' => 'Board members', 'value' => fn () => number_format(CommitteeMember::where('status', 'active')->count()), 'highlight' => true],
             ['label' => 'Meetings this year', 'value' => fn () => number_format(Meeting::whereYear('scheduled_on', now()->year)->count())],
-            ['label' => 'Open action items', 'value' => fn () => number_format(\App\Models\ActionItem::where('status', 'open')->count())],
-            ['label' => 'Resolutions passed', 'value' => fn () => number_format(\App\Models\Resolution::where('status', 'passed')->count())],
+            ['label' => 'Open action items', 'value' => fn () => number_format(ActionItem::where('status', 'open')->count())],
+            ['label' => 'Resolutions passed', 'value' => fn () => number_format(Resolution::where('status', 'passed')->count())],
         ],
         'form' => [
             'title' => 'Schedule meeting',
@@ -633,11 +812,12 @@ return [
         ],
         'store' => function (array $data) {
             $data['meeting_no'] = reference(Meeting::class, 'meeting_no', 'M', 4);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $data['status'] = 'scheduled';
 
             return Meeting::create($data);
         },
+        'editable' => 'meeting.manage',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -673,6 +853,7 @@ return [
                 ['name' => 'description', 'label' => 'Description', 'type' => 'textarea'],
                 ['name' => 'assigned_to', 'label' => 'Assign to', 'type' => 'select', 'options' => $userOptions],
                 ['name' => 'priority', 'label' => 'Priority', 'type' => 'select', 'options' => ['low' => 'Low', 'normal' => 'Normal', 'high' => 'High', 'urgent' => 'Urgent']],
+                ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['open' => 'Open', 'in_progress' => 'In progress', 'resolved' => 'Resolved', 'closed' => 'Closed'], 'default' => 'open'],
             ],
         ],
         'store' => function (array $data) {
@@ -680,6 +861,8 @@ return [
 
             return Ticket::create($data);
         },
+        'editable' => 'crm.manage',
+        'deletable' => 'crm.manage',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -719,10 +902,12 @@ return [
         ],
         'store' => function (array $data) {
             $data['ref_no'] = reference(AuditFinding::class, 'ref_no', 'AF', 4);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
 
             return AuditFinding::create($data);
         },
+        'editable' => 'audit.manage',
+        'deletable' => 'audit.manage',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -761,12 +946,20 @@ return [
         ],
         'store' => function (array $data) {
             $data['ref_no'] = reference(Risk::class, 'ref_no', 'RK', 3);
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $data['score'] = (int) ($data['likelihood'] ?? 1) * (int) ($data['impact'] ?? 1);
             $data['rating'] = $data['score'] >= 15 ? 'High' : ($data['score'] >= 8 ? 'Medium' : 'Low');
             $data['status'] = $data['status'] ?? 'open';
 
             return Risk::create($data);
+        },
+        'editable' => 'risk.manage',
+        'deletable' => 'risk.manage',
+        'update' => function ($risk, array $data) {
+            $risk->fill($data);
+            $risk->score = (int) ($risk->likelihood ?? 1) * (int) ($risk->impact ?? 1);
+            $risk->rating = $risk->score >= 15 ? 'High' : ($risk->score >= 8 ? 'Medium' : 'Low');
+            $risk->save();
         },
     ],
 
@@ -802,16 +995,18 @@ return [
                 ['name' => 'amount', 'label' => 'Amount (TZS)', 'type' => 'number'],
                 ['name' => 'channel', 'label' => 'Channel'],
                 ['name' => 'severity', 'label' => 'Severity', 'type' => 'select', 'options' => ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High']],
+                ['name' => 'status', 'label' => 'Status', 'type' => 'select', 'options' => ['open' => 'Open', 'investigating' => 'Investigating', 'resolved' => 'Resolved', 'reported' => 'Reported'], 'default' => 'open'],
                 ['name' => 'description', 'label' => 'Description', 'type' => 'textarea'],
             ],
         ],
         'store' => function (array $data) {
             $data['ref_no'] = reference(SuspiciousActivity::class, 'ref_no', 'AL', 4);
             $data['raised_at'] = now();
-            $data['status'] = 'open';
+            $data['status'] = $data['status'] ?? 'open';
 
             return SuspiciousActivity::create($data);
         },
+        'editable' => 'fraud.investigate',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -927,12 +1122,15 @@ return [
             ],
         ],
         'store' => function (array $data) {
-            $data['organization_id'] = \App\Models\Organization::current()?->id;
+            $data['organization_id'] = Organization::current()?->id;
             $data['uploaded_by'] = auth()->id();
             $data['version'] = 1;
 
             return Document::create($data);
         },
+        'editable' => 'document.upload',
+        'update_exclude' => ['status'],
+        'deletable' => 'document.delete',
     ],
 
     /* ------------------------------------------------------------------ */
@@ -980,7 +1178,7 @@ return [
         ],
         'kpis' => [
             ['label' => 'Entries today', 'value' => fn () => number_format(ActivityLog::whereDate('created_at', today())->count()), 'highlight' => true],
-            ['label' => 'Failed logins', 'value' => fn () => number_format(\App\Models\LoginHistory::where('status', 'failed')->count())],
+            ['label' => 'Failed logins', 'value' => fn () => number_format(LoginHistory::where('status', 'failed')->count())],
             ['label' => 'Privileged actions', 'value' => fn () => number_format(ActivityLog::where('action', 'like', '%approve%')->count())],
             ['label' => 'Total entries', 'value' => fn () => number_format(ActivityLog::count())],
         ],
@@ -993,23 +1191,59 @@ return [
         'subtitle' => 'RBAC, maker-checker, delegated access and MFA',
         'permission' => 'staff.view',
         'model' => User::class,
-        'with' => ['roles', 'branch'],
+        'with' => ['roles', 'branch', 'department'],
         'search' => ['name', 'email', 'username', 'employee_no'],
-        'sort' => ['name', 'username', 'status', 'last_login_at'],
+        'sort' => ['name', 'username', 'employee_no', 'email', 'status', 'last_login_at'],
         'default_sort' => 'name',
+        'filters' => [
+            'status' => [
+                'label' => 'Status',
+                'options' => ['active' => 'Active', 'suspended' => 'Suspended'],
+                'apply' => fn ($query, $value) => $value === 'active'
+                    ? $query->where('is_active', true)
+                    : $query->where('is_active', false),
+            ],
+            'role_id' => [
+                'label' => 'Role',
+                'options' => fn () => Role::query()->orderBy('name')->pluck('name', 'id')->all(),
+                'apply' => fn ($query, $value) => $query->whereHas('roles', fn ($r) => $r->where('roles.id', $value)),
+            ],
+            'branch_id' => ['label' => 'Branch', 'options' => $branchOptions],
+            'mfa' => [
+                'label' => 'MFA',
+                'options' => ['enabled' => 'Enabled', 'disabled' => 'Disabled'],
+                'apply' => fn ($query, $value) => $query->where('two_factor_enabled', $value === 'enabled'),
+            ],
+            'locked' => [
+                'label' => 'Locked',
+                'options' => ['locked' => 'Locked', 'unlocked' => 'Unlocked'],
+                'apply' => fn ($query, $value) => $value === 'locked'
+                    ? $query->where('locked_until', '>', now())
+                    : $query->where(fn ($q) => $q->whereNull('locked_until')->orWhere('locked_until', '<=', now())),
+            ],
+        ],
         'columns' => [
             ['label' => 'User', 'field' => 'name', 'type' => 'strong'],
             ['label' => 'Username', 'field' => 'username'],
+            ['label' => 'Employee No', 'field' => 'employee_no'],
+            ['label' => 'Email', 'field' => 'email'],
             ['label' => 'Role', 'value' => fn ($u) => $u->primaryRole()?->name ?? '—'],
             ['label' => 'Branch', 'field' => 'branch.name'],
+            ['label' => 'MFA', 'value' => fn ($u) => $u->two_factor_enabled ? 'Enabled' : 'Disabled'],
             ['label' => 'Last login', 'field' => 'last_login_at', 'type' => 'datetime'],
-            ['label' => 'Status', 'field' => 'status', 'type' => 'pill'],
+            ['label' => 'Status', 'value' => fn ($u) => $u->isLocked() ? 'locked' : ($u->is_active ? 'active' : 'suspended'), 'type' => 'pill'],
         ],
         'kpis' => [
             ['label' => 'System users', 'value' => fn () => number_format(User::count()), 'highlight' => true],
-            ['label' => 'Roles', 'value' => fn () => number_format(\App\Models\Role::count())],
+            ['label' => 'Roles', 'value' => fn () => number_format(Role::count())],
             ['label' => 'Active accounts', 'value' => fn () => number_format(User::where('is_active', true)->count())],
             ['label' => 'Suspended accounts', 'value' => fn () => number_format(User::where('is_active', false)->count())],
         ],
+        'extras' => 'modules.partials.user-extras',
+        'detail' => true,
+        'detail_view' => 'modules.partials.user-detail',
+        'toolbar_actions' => fn () => view('modules.users.toolbar')->render(),
+        'row_actions' => fn (User $user) => view('modules.users.row-actions', ['user' => $user])->render(),
+        'panel_actions' => fn (User $user) => view('modules.users.panel-actions', ['user' => $user])->render(),
     ],
 ];

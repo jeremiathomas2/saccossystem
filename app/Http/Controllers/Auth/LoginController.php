@@ -15,7 +15,7 @@ class LoginController extends Controller
     public function show()
     {
         return view('auth.login', [
-            'institution' => config('saccos.institution'),
+            'institution' => institution(),
             'demoPassword' => config('saccos.demo_password'),
             'demoAccounts' => $this->demoAccounts(),
         ]);

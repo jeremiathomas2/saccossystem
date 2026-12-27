@@ -34,12 +34,4 @@
         </div>
     </div>
 </div>
-<script>
-document.querySelectorAll('[data-pw]').forEach(function (b) {
-    b.addEventListener('click', function () {
-        var i = document.getElementById(b.dataset.pw);
-        if (i) { i.type = i.type === 'password' ? 'text' : 'password'; }
-    });
-});
-</script>
 @endsection

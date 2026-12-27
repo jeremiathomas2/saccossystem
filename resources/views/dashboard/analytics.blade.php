@@ -45,10 +45,10 @@
                         @if ($comparing) · compared with {{ $meta['previousRange'] ?? '' }} @endif
                     </div>
                 </div>
-                <div class="flex wrap">
+                <div class="an-head-actions">
                     <span class="pill p-ok">Live data</span>
                     <a class="bt gh sm" href="{{ route('analytics.export', $query) }}"><x-icon name="dl" />Export CSV</a>
-                    <a class="bt gh sm" href="{{ route('analytics.print', $query) }}" target="_blank" rel="noopener"><x-icon name="prt" />Print / PDF</a>
+                    <a class="bt gh sm" href="{{ route('analytics.print', $query) }}" target="_blank" rel="noopener"><x-icon name="print" />Print / PDF</a>
                 </div>
             </div>
 
@@ -97,9 +97,9 @@
                 </div>
 
                 <button class="bt sm" type="submit"><x-icon name="ref" />Refresh</button>
-                <button class="bt gh sm" type="button" data-an-reset>Reset</button>
 
-                <span class="flex wrap" style="gap:6px;margin-left:auto">
+                <span class="an-presets" role="group" aria-label="Quick period controls">
+                    <button class="bt gh sm" type="button" data-an-reset>Reset</button>
                     @foreach (['today' => 'Today', '7d' => '7 days', '30d' => '30 days', 'this_month' => 'This month', 'this_year' => 'This year'] as $preset => $label)
                         <button class="bt gh sm" type="button" data-an-preset="{{ $preset }}">{{ $label }}</button>
                     @endforeach
