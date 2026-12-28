@@ -102,8 +102,7 @@
             <tbody>
                 @forelse ($rows as $row)
                     @php
-                        $reference = \App\Support\Modules::raw($firstColumn, $row);
-                        $reference = is_scalar($reference) ? (string) $reference : '#'.$row->getKey();
+                        $reference = \App\Support\Modules::reference($firstColumn, $row);
                     @endphp
                     <tr data-panel="{{ route('modules.panel', [$key, $row->getKey()]) }}" data-ref="{{ $reference }}">
                         @foreach ($def['columns'] as $ci => $col)
@@ -114,7 +113,15 @@
                             @endphp
                             <td>
                                 @if ($first && ! empty($def['detail']))
-                                    <a href="{{ route('modules.show', [$key, $row->getKey()]) }}"><b>{{ $raw }}</b></a>
+                                    <a href="{{ route('modules.show', [$key, $row->getKey()]) }}">
+                                        @if ($type === 'avatar' && is_array($raw))
+                                            <span class="av-cell"><x-avatar :url="$raw['url'] ?? null" :name="$raw['name'] ?? ''" :initials="$raw['initials'] ?? null" size="sm" /><b>{{ $raw['name'] ?? '—' }}</b></span>
+                                        @else
+                                            <b>{{ $raw }}</b>
+                                        @endif
+                                    </a>
+                                @elseif ($type === 'avatar' && is_array($raw))
+                                    <span class="av-cell"><x-avatar :url="$raw['url'] ?? null" :name="$raw['name'] ?? ''" :initials="$raw['initials'] ?? null" size="sm" /><b>{{ $raw['name'] ?? '—' }}</b></span>
                                 @elseif ($type === 'pill')
                                     <x-pill :status="is_scalar($raw) ? $raw : null" />
                                 @elseif ($first || $type === 'strong')

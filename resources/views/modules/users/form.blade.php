@@ -133,6 +133,15 @@
     </div>
 
     <div class="c s4">
+        @unless ($creating)
+            <h3>Profile photo</h3>
+            @include('partials.photo-upload', [
+                'subject' => $user,
+                'uploadUrl' => route('users.photo', $user),
+                'removeUrl' => route('users.photo.destroy', $user),
+            ])
+            <div class="sep" style="margin:16px 0"></div>
+        @endunless
         <h3>Before you save</h3>
         <div class="row"><div><div class="lb">Username</div><b>Used to sign in — must be unique</b></div></div>
         <div class="row"><div><div class="lb">Email</div><b>Must be unique across all accounts</b></div></div>

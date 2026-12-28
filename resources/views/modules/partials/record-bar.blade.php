@@ -3,8 +3,7 @@
      actions, custom panel actions and generic edit/delete. Includes the
      drawers required by field-bearing actions. Expects $key, $def, $record. --}}
 @php
-    $heading = \App\Support\Modules::raw($def['columns'][0], $record);
-    $heading = is_scalar($heading) ? (string) $heading : '#'.$record->getKey();
+    $heading = \App\Support\Modules::reference($def['columns'][0], $record);
     $actor = auth()->user();
     $canManage = fn ($perm) => $perm && ($actor?->isSuperAdmin() || $actor?->hasPermission($perm));
     $managePerm = fn ($flag) => ($def[$flag] ?? null) === true ? ($def['permission'] ?? null) : ($def[$flag] ?? null);

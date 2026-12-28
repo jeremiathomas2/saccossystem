@@ -53,6 +53,19 @@ class Modules
     }
 
     /**
+     * Resolve a human-readable reference for a registry row (menu titles, CSV, headings).
+     */
+    public static function reference(array $column, Model $row): string
+    {
+        $raw = static::raw($column, $row);
+        if (is_array($raw) && isset($raw['name'])) {
+            return (string) $raw['name'];
+        }
+
+        return is_scalar($raw) && (string) $raw !== '' ? (string) $raw : '#'.$row->getKey();
+    }
+
+    /**
      * Resolve and format one column value for a registry row.
      */
     public static function value(array $column, Model $row): string
@@ -69,6 +82,10 @@ class Modules
 
         if ($value === null || $value === '') {
             return '—';
+        }
+
+        if ($type === 'avatar' && is_array($value)) {
+            return (string) ($value['name'] ?? '');
         }
 
         return match ($type) {

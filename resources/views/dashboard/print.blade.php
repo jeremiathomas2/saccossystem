@@ -94,7 +94,7 @@
             @endforeach
             </tbody>
         </table>
-    @else
+    @elseif (! empty($chart['series']))
         <table>
             <thead>
                 <tr>
@@ -113,6 +113,8 @@
             @endforeach
             </tbody>
         </table>
+    @else
+        <p class="meta">No data available for the selected period.</p>
     @endif
 @endforeach
 

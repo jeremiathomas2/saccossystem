@@ -64,18 +64,25 @@
 @else
     <div class="g" style="margin-top:14px">
         <div class="c s4">
-            <div class="pf-head" style="background:transparent;padding:0">
-                <div class="av">{{ $user->initials() }}</div>
-                <div>
-                    <b>{{ $user->name }}</b>
+            <div class="flex" style="gap:14px;align-items:center;margin-bottom:14px">
+                <x-avatar :url="$user->avatarUrl()" :name="$user->name" :initials="$user->initials()" size="xl" />
+                <div style="min-width:0">
+                    <b style="font-size:16px">{{ $user->name }}</b>
                     <div class="lb">{{ $role?->name ?? 'Staff' }}</div>
                 </div>
             </div>
+            @include('partials.photo-upload', [
+                'subject' => $user,
+                'uploadUrl' => route('profile.photo'),
+                'removeUrl' => route('profile.photo.destroy'),
+            ])
+            <div class="sep" style="margin:16px 0"></div>
             <div class="row"><div><div class="lb">Member ID</div><b>{{ $memberId }}</b></div></div>
             <div class="row"><div><div class="lb">Branch</div><b>{{ $user->branch?->name ?? '—' }}</b></div></div>
             <div class="row"><div><div class="lb">Department</div><b>{{ $user->department?->name ?? '—' }}</b></div></div>
             <div class="row"><div><div class="lb">Job title</div><b>{{ $user->job_title ?? '—' }}</b></div></div>
             <div class="row"><div><div class="lb">Status</div><x-pill :status="$user->status" /></div></div>
+            <div class="row"><div><div class="lb">Member since</div><b>{{ $user->created_at?->format('d M Y') ?? '—' }}</b></div></div>
             <a class="bt gh" href="{{ route('profile.show', ['tab' => 'account']) }}" style="margin-top:14px"><x-icon name="set" />Account settings</a>
         </div>
 

@@ -45,6 +45,13 @@
 
     <div class="c s5">
         <h3>Profile</h3>
+        <div class="flex" style="gap:12px;align-items:center;margin-bottom:10px">
+            <x-avatar :url="$record->avatarUrl()" :name="$record->name" :initials="$record->initials()" size="lg" />
+            <div style="min-width:0">
+                <b style="font-size:15px">{{ $record->name }}</b>
+                <div class="lb">{{ $record->primaryRole()?->name ?? 'Staff' }} · {{ $record->username }}</div>
+            </div>
+        </div>
         <div class="row"><div><div class="lb">Full name</div><b>{{ $record->name }}</b></div></div>
         <div class="row"><div><div class="lb">Username</div><b>{{ $record->username }}</b></div></div>
         <div class="row"><div><div class="lb">Email</div><b>{{ $record->email }}</b></div></div>

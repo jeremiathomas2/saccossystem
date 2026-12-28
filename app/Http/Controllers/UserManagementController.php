@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Department;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ProfilePhotoService;
 use App\Services\UserManagementService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -181,6 +183,36 @@ class UserManagementController extends Controller
         }
 
         return back()->with('status', $message);
+    }
+
+    public function updatePhoto(Request $request, User $user)
+    {
+        $this->assertCan('staff.update');
+        $this->assertTargetAllowed($user);
+
+        $data = $request->validate(ProfilePhotoService::rules());
+
+        $path = app(ProfilePhotoService::class)->replace($data['photo'], 'staff/avatars', $user->avatar_path);
+
+        $user->forceFill(['avatar_path' => $path])->save();
+
+        ActivityLog::record('staff.photo.update', 'Updated profile photo for '.$user->name.' ('.$user->username.')', $user);
+
+        return back()->with('status', 'Profile photo updated for '.$user->name.'.');
+    }
+
+    public function destroyPhoto(User $user)
+    {
+        $this->assertCan('staff.update');
+        $this->assertTargetAllowed($user);
+
+        app(ProfilePhotoService::class)->remove($user->avatar_path);
+
+        $user->forceFill(['avatar_path' => null])->save();
+
+        ActivityLog::record('staff.photo.remove', 'Removed profile photo for '.$user->name.' ('.$user->username.')', $user);
+
+        return back()->with('status', 'Profile photo removed for '.$user->name.'.');
     }
 
     protected function assertCan(string $permission): void

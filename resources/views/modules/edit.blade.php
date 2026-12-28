@@ -4,8 +4,7 @@
 @php
     /** @var \Illuminate\Database\Eloquent\Model $record */
     $form = $def['form'];
-    $heading = \App\Support\Modules::raw($def['columns'][0], $record);
-    $heading = is_scalar($heading) ? (string) $heading : '#'.$record->getKey();
+    $heading = \App\Support\Modules::reference($def['columns'][0], $record);
 @endphp
 
 <div class="filterbar">
@@ -28,12 +27,26 @@
     </div>
 
     <div class="c s4">
+        @if ($key === 'members' && $record instanceof \App\Models\Member)
+            <h3>Profile photo</h3>
+            @include('partials.photo-upload', [
+                'subject' => $record,
+                'uploadUrl' => route('members.photo', $record),
+                'removeUrl' => route('members.photo.destroy', $record),
+            ])
+            <div class="sep" style="margin:16px 0"></div>
+        @endif
         <h3>Record</h3>
         @foreach (array_slice($def['columns'], 0, 8) as $col)
+            @php $raw = \App\Support\Modules::raw($col, $record); @endphp
             <div class="row">
                 <div>
                     <div class="lb">{{ $col['label'] }}</div>
-                    <b>{{ \App\Support\Modules::value($col, $record) }}</b>
+                    @if (($col['type'] ?? '') === 'avatar' && is_array($raw))
+                        <span class="av-cell"><x-avatar :url="$raw['url'] ?? null" :name="$raw['name'] ?? ''" :initials="$raw['initials'] ?? null" size="sm" /><b>{{ $raw['name'] ?? '—' }}</b></span>
+                    @else
+                        <b>{{ \App\Support\Modules::value($col, $record) }}</b>
+                    @endif
                 </div>
             </div>
         @endforeach

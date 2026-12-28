@@ -69,7 +69,7 @@ class LoanService
                 'insurance_fee' => $insuranceFee,
                 'officer_id' => $user?->id,
                 'credit_officer_id' => $user?->id,
-                'application_channel' => 'branch',
+                'application_channel' => $data['application_channel'] ?? 'branch',
                 'par_bucket' => 'current',
             ]);
 
@@ -179,7 +179,7 @@ class LoanService
      * Post a repayment against the loan, allocating it across scheduled
      * installments oldest-first (interest before principal) and to the ledger.
      */
-    public static function repay(Loan $loan, User $user, float $amount, string $channel = 'cashier', ?string $narration = null): LoanRepayment
+    public static function repay(Loan $loan, ?User $user, float $amount, string $channel = 'cashier', ?string $narration = null): LoanRepayment
     {
         if (! in_array($loan->status, ['disbursed', 'active', 'overdue'], true)) {
             throw new RuntimeException('Repayments can only be posted against a disbursed loan.');
@@ -225,6 +225,10 @@ class LoanService
                 $remaining = round($remaining - $applied, 2);
             }
 
+            if ($remaining > 0) {
+                $principalPaid = round($principalPaid + $remaining, 2);
+            }
+
             $repayment = LoanRepayment::create([
                 'loan_id' => $loan->id,
                 'member_id' => $loan->member_id,
@@ -236,7 +240,7 @@ class LoanService
                 'penalty_amount' => 0,
                 'channel' => $channel,
                 'paid_on' => now()->toDateString(),
-                'posted_by' => $user->id,
+                'posted_by' => $user?->id,
                 'status' => 'posted',
                 'narration' => $narration ?? 'Loan repayment',
             ]);

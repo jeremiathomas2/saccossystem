@@ -98,6 +98,7 @@
     function closeOverlays() {
         const wasOpen = $$('.dr.on, .mo.on').length > 0;
         $$('.dr.on, .mo.on').forEach((e) => e.classList.remove('on'));
+        cancelPendingConfirm();
         $('#ov')?.classList.remove('on');
         document.body.style.overflow = '';
         if (wasOpen) {
@@ -137,6 +138,219 @@
         hydrate(dr, false);
         openOverlay(dr);
     };
+
+    /* ---------- styled confirm dialog (replaces window.confirm) ---------- */
+    let cfmEl = null;
+    let cfmResolve = null;
+
+    function ensureConfirmEl() {
+        if (cfmEl) return cfmEl;
+        cfmEl = document.createElement('div');
+        cfmEl.className = 'mo';
+        cfmEl.id = 'cfmDlg';
+        cfmEl.setAttribute('role', 'alertdialog');
+        cfmEl.setAttribute('aria-modal', 'true');
+        cfmEl.innerHTML =
+            '<div class="box cfm-box">' +
+            '<div class="cfm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div>' +
+            '<h3 class="cfm-t" data-cfm-title>Confirm</h3>' +
+            '<p class="cfm-m" data-cfm-msg></p>' +
+            '<div class="cfm-act">' +
+            '<button type="button" class="bt gh" data-cfm-cancel>Cancel</button>' +
+            '<button type="button" class="bt" data-cfm-ok>Confirm</button>' +
+            '</div></div>';
+        document.body.appendChild(cfmEl);
+
+        $('[data-cfm-cancel]', cfmEl).addEventListener('click', () => settleConfirm(false));
+        $('[data-cfm-ok]', cfmEl).addEventListener('click', () => settleConfirm(true));
+        cfmEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.target.closest('button')) settleConfirm(true);
+        });
+        return cfmEl;
+    }
+
+    function settleConfirm(result) {
+        if (!cfmResolve) return;
+        const done = cfmResolve;
+        cfmResolve = null;
+        closeOverlays();
+        done(result);
+    }
+
+    /* Any overlay dismissal (Escape, backdrop, SPA navigation) resolves a
+       pending confirm as "cancelled". */
+    function cancelPendingConfirm() {
+        if (cfmResolve) settleConfirm(false);
+    }
+
+    const DANGER_WORDS = /remove|delete|reject|revoke|cancel|close|deactivat|suspend|terminate|void/i;
+
+    function confirmDialog(message, danger) {
+        const el = ensureConfirmEl();
+        cancelPendingConfirm();
+
+        $('[data-cfm-msg]', el).textContent = message;
+        const ok = $('[data-cfm-ok]', el);
+        ok.textContent = 'Confirm';
+        ok.classList.toggle('rd', !!danger);
+        el.classList.toggle('danger', !!danger);
+
+        return new Promise((resolve) => {
+            cfmResolve = resolve;
+            openOverlay(el);
+            ok.focus({ preventScroll: true });
+        });
+    }
+    window.confirmDialog = confirmDialog;
+
+    /* ---------- custom dropdown for <select> fields ---------- */
+    const DD_ICON =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+    function ddLabel(select) {
+        const opt = select.selectedOptions && select.selectedOptions[0];
+        return opt ? opt.textContent.trim() : '';
+    }
+
+    function ddSync(wrap) {
+        const select = wrap.querySelector('select');
+        const label = wrap.querySelector('.dd-label');
+        const btn = wrap.querySelector('.dd-btn');
+        if (!select || !label) return;
+        const text = ddLabel(select) || 'Select…';
+        label.textContent = text;
+        label.classList.toggle('ph', select.selectedIndex < 0);
+        btn.disabled = select.disabled;
+        btn.setAttribute('aria-expanded', wrap.classList.contains('open') ? 'true' : 'false');
+        $$('.dd-opt', wrap).forEach((o) =>
+            o.classList.toggle('on', o.dataset.value === select.value),
+        );
+    }
+
+    function ddClose(wrap) {
+        wrap.classList.remove('open');
+        const pop = wrap.querySelector('.dd-pop');
+        if (pop) pop.hidden = true;
+        ddSync(wrap);
+    }
+
+    function ddOpen(wrap) {
+        $$('.dd.open').forEach((w) => {
+            if (w !== wrap) ddClose(w);
+        });
+        wrap.classList.add('open');
+        const pop = wrap.querySelector('.dd-pop');
+        if (pop) pop.hidden = false;
+        ddSync(wrap);
+        const on = wrap.querySelector('.dd-opt.on') || wrap.querySelector('.dd-opt');
+        if (on) on.focus({ preventScroll: true });
+    }
+
+    function enhanceSelect(select) {
+        if (select.dataset.ddDone || select.multiple || select.size > 1) return;
+        if (select.closest('[data-native], .dd')) return;
+        select.dataset.ddDone = '1';
+
+        const wrap = document.createElement('span');
+        wrap.className = 'dd';
+        if (select.classList.contains('grow')) wrap.classList.add('grow');
+        select.parentNode.insertBefore(wrap, select);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'dd-btn';
+        btn.setAttribute('aria-haspopup', 'listbox');
+        btn.innerHTML = '<span class="dd-label"></span><span class="dd-chev">' + DD_ICON + '</span>';
+
+        const pop = document.createElement('span');
+        pop.className = 'dd-pop';
+        pop.setAttribute('role', 'listbox');
+        pop.hidden = true;
+
+        Array.from(select.options).forEach((opt) => {
+            const o = document.createElement('button');
+            o.type = 'button';
+            o.className = 'dd-opt' + (opt.disabled ? ' dis' : '');
+            o.setAttribute('role', 'option');
+            o.dataset.value = opt.value;
+            o.innerHTML = '<span class="dd-opt-t"></span>';
+            o.querySelector('.dd-opt-t').textContent = opt.textContent.trim();
+            if (opt.selected) o.classList.add('on');
+            o.addEventListener('click', () => {
+                if (o.classList.contains('dis')) return;
+                select.value = o.dataset.value;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                ddClose(wrap);
+                btn.focus({ preventScroll: true });
+            });
+            pop.appendChild(o);
+        });
+
+        wrap.appendChild(btn);
+        wrap.appendChild(pop);
+        wrap.appendChild(select);
+        select.classList.add('dd-src');
+        select.tabIndex = -1;
+        select.setAttribute('aria-hidden', 'true');
+
+        btn.addEventListener('click', () =>
+            wrap.classList.contains('open') ? ddClose(wrap) : ddOpen(wrap),
+        );
+        btn.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                ddOpen(wrap);
+            }
+        });
+        pop.addEventListener('keydown', (e) => {
+            const opts = $$('.dd-opt:not(.dis)', pop);
+            const i = opts.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const n = e.key === 'ArrowDown' ? i + 1 : i - 1;
+                if (opts[n]) opts[n].focus();
+            } else if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                if (document.activeElement && document.activeElement.dataset) {
+                    document.activeElement.click();
+                }
+            } else if (e.key === 'Escape') {
+                e.preventDefault();
+                ddClose(wrap);
+                btn.focus({ preventScroll: true });
+            } else if (e.key === 'Tab') {
+                ddClose(wrap);
+            }
+        });
+        select.addEventListener('change', () => ddSync(wrap));
+
+        /* labels pointing at the hidden select should open the dropdown */
+        if (select.id) {
+            const lbl = document.querySelector('label[for="' + CSS.escape(select.id) + '"]');
+            if (lbl) {
+                lbl.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    ddOpen(wrap);
+                });
+            }
+        }
+
+        ddSync(wrap);
+    }
+
+    function bindSelects(root) {
+        $$('select', root).forEach(enhanceSelect);
+    }
+
+    /* close any open dropdown on outside interaction */
+    document.addEventListener('click', (e) => {
+        $$('.dd.open').forEach((w) => {
+            if (!w.contains(e.target)) ddClose(w);
+        });
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') $$('.dd.open').forEach(ddClose);
+    });
 
     /* ---------- popover menus (header profile + kebabs) ---------- */
     let portal = null;
@@ -632,10 +846,31 @@
     function bindConfirms(root) {
         $$('form[data-confirm], a[data-confirm], button[data-confirm]', root).forEach((el) => {
             el.addEventListener('click', (e) => {
-                if (!window.confirm(el.dataset.confirm)) {
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
+                if (el.dataset.cfmed) {
+                    delete el.dataset.cfmed;
+                    return;
                 }
+                e.preventDefault();
+                e.stopImmediatePropagation();
+
+                const msg = el.dataset.confirm || 'Are you sure?';
+                const danger =
+                    el.hasAttribute('data-confirm-danger') ||
+                    el.dataset.confirmDanger !== undefined ||
+                    DANGER_WORDS.test(msg);
+
+                confirmDialog(msg, danger).then((ok) => {
+                    if (!ok) return;
+                    el.dataset.cfmed = '1';
+                    const target =
+                        e.target.closest('button, a, input[type="submit"]') || el;
+                    if (el.tagName === 'FORM' && target === el) {
+                        if (el.requestSubmit) el.requestSubmit();
+                        else el.submit();
+                    } else {
+                        target.click();
+                    }
+                });
             });
         });
     }
@@ -715,6 +950,29 @@
         });
     }
 
+    function bindPhotoUploads(root) {
+        $$('[data-photo-upload]', root).forEach((box) => {
+            const input = $('[data-photo-input]', box);
+            const preview = $('[data-photo-preview]', box);
+            if (!input || !preview) return;
+
+            input.addEventListener('change', () => {
+                const file = input.files && input.files[0];
+                if (!file || !file.type.startsWith('image/')) return;
+
+                const url = URL.createObjectURL(file);
+                if (preview._photoObjectUrl) URL.revokeObjectURL(preview._photoObjectUrl);
+                preview._photoObjectUrl = url;
+                preview.classList.add('av-img');
+                preview.textContent = '';
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = preview.dataset.name || 'Profile photo preview';
+                preview.appendChild(img);
+            });
+        });
+    }
+
     function bindUnsaved(root) {
         $$('form[data-guard]', root).forEach((form) => {
             form.addEventListener('input', () => form.classList.add('dirty'));
@@ -737,13 +995,94 @@
         $$('tbody tr', root).forEach((r, i) => r.style.setProperty('--i', i));
     }
 
+    /* ---------- member registration wizard ---------- */
+    function bindWizard(root) {
+        const form = $('#regForm', root);
+        if (!form || form.dataset.wizardBound) return;
+        form.dataset.wizardBound = '1';
+
+        const panes = $$('.wz-pane', form);
+        const dots = $$('.wz-dot', form);
+        const labels = dots.map((d) => d.dataset.stepLabel || '');
+        const prev = $('[data-wz-prev]', form);
+        const next = $('[data-wz-next]', form);
+        const submitBtn = $('[data-wz-submit]', form);
+        const count = $('[data-wz-count]', form);
+        const REQ = '[data-req]';
+        let idx = 0;
+
+        const reqEls = panes.map((p) => $$(`${REQ}`, p));
+
+        function paneValid(i) {
+            let ok = true;
+            reqEls[i].forEach((el) => {
+                const empty = !el.value || !el.value.trim();
+                el.classList.toggle('bad', empty);
+                if (empty) ok = false;
+            });
+            return ok;
+        }
+
+        function syncRequired() {
+            reqEls.forEach((els, i) => els.forEach((el) => { el.required = i === idx; }));
+        }
+
+        function show(i) {
+            idx = Math.max(0, Math.min(i, panes.length - 1));
+            panes.forEach((p, j) => p.classList.toggle('active', j === idx));
+            dots.forEach((d, j) => {
+                d.classList.toggle('on', j <= idx);
+                d.classList.toggle('now', j === idx);
+                d.title = labels[j] ? `${j + 1}. ${labels[j]}` : '';
+            });
+            if (prev) prev.disabled = idx === 0;
+            if (next) next.hidden = idx === panes.length - 1;
+            if (submitBtn) submitBtn.hidden = idx !== panes.length - 1;
+            if (count) count.textContent = `Step ${idx + 1} of ${panes.length}`;
+            syncRequired();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        if (next) next.addEventListener('click', () => { if (paneValid(idx)) show(idx + 1); });
+        if (prev) prev.addEventListener('click', () => show(idx - 1));
+
+        dots.forEach((d, j) => d.addEventListener('click', () => {
+            if (j <= idx) { show(j); return; }
+            /* jumping forward requires every intermediate step to be valid */
+            for (let k = idx; k < j; k++) {
+                if (!paneValid(k)) { show(k); return; }
+            }
+            show(j);
+        }));
+
+        form.addEventListener('submit', (e) => {
+            for (let i = 0; i < panes.length; i++) {
+                if (!paneValid(i)) {
+                    e.preventDefault();
+                    show(i);
+                    return;
+                }
+            }
+        });
+
+        /* clear "bad" styling as the user types */
+        form.addEventListener('input', (e) => {
+            if (e.target.matches(REQ)) e.target.classList.remove('bad');
+        });
+
+        show(0);
+    }
+
     function hydrate(root, animate) {
         bindOverlayTriggers(root);
         bindConfirms(root);
+        bindSelects(root);
         bindTables(root);
         bindPasswordToggles(root);
+        bindPhotoUploads(root);
         bindDemoFills(root);
         bindUnsaved(root);
+        bindWizard(root);
         if (animate) anim(root);
         window.SaccosCharts?.hydrate(root);
     }

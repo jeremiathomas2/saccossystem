@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\LoginHistory;
 use App\Models\User;
+use App\Services\MemberAuthService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -21,8 +22,12 @@ class LoginController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(Request $request, MemberAuthService $memberAuth)
     {
+        if ($request->input('account_type') === 'member') {
+            return $this->memberLogin($request, $memberAuth);
+        }
+
         $credentials = $request->validate([
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
@@ -92,6 +97,25 @@ class LoginController extends Controller
         ActivityLog::record('auth.login', 'Signed in from '.$request->ip(), $user);
 
         return redirect()->intended(route('dashboard'))->with('status', 'Welcome back, '.$user->name.'.');
+    }
+
+    /**
+     * Member portal sign-in — member number + mobile PIN on the members guard.
+     */
+    protected function memberLogin(Request $request, MemberAuthService $memberAuth)
+    {
+        $credentials = $request->validate([
+            'member_no' => ['required', 'string'],
+            'pin' => ['required', 'string'],
+            'remember' => ['nullable', 'boolean'],
+        ]);
+
+        $member = $memberAuth->loginAttempt($request, $credentials['member_no'], $credentials['pin']);
+
+        Auth::guard('members')->login($member, $request->boolean('remember'));
+        $request->session()->regenerate();
+
+        return redirect()->intended(route('member.dashboard'))->with('status', 'Welcome back, '.$member->full_name.'.');
     }
 
     public function destroy(Request $request)

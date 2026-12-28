@@ -214,7 +214,7 @@ class ModuleController extends Controller
             'key' => $module,
             'def' => $def,
             'record' => $record,
-            'pageTitle' => 'Edit · '.Modules::raw($def['columns'][0], $record),
+            'pageTitle' => 'Edit · '.Modules::reference($def['columns'][0], $record),
             'pageSubtitle' => $def['title'],
         ]);
     }

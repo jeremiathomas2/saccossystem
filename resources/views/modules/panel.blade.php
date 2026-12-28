@@ -2,8 +2,7 @@
 @php
     /** @var \Illuminate\Database\Eloquent\Model $record */
     $columns = $def['columns'];
-    $heading = \App\Support\Modules::raw($columns[0], $record);
-    $heading = is_scalar($heading) ? (string) $heading : '#'.$record->getKey();
+    $heading = \App\Support\Modules::reference($columns[0], $record);
 @endphp
 
 <div class="chead" style="margin-bottom:14px">
@@ -24,6 +23,8 @@
             <div class="lb">{{ $col['label'] }}</div>
             @if ($type === 'pill')
                 <x-pill :status="is_scalar($raw) ? $raw : null" />
+            @elseif ($type === 'avatar' && is_array($raw))
+                <span class="av-cell"><x-avatar :url="$raw['url'] ?? null" :name="$raw['name'] ?? ''" :initials="$raw['initials'] ?? null" /><b>{{ $raw['name'] ?? '—' }}</b></span>
             @else
                 <b>{{ \App\Support\Modules::value($col, $record) }}</b>
             @endif

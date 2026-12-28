@@ -10,7 +10,7 @@
 @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/charts.js'])
 </head>
 <body>
-@include('partials.sidebar')
+@include(auth('members')->check() && ! auth('web')->check() ? 'partials.sidebar-member' : 'partials.sidebar')
 <main>
     @include('partials.header')
     <div id="v">

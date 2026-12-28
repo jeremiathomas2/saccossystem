@@ -76,12 +76,31 @@ return [
         'subtitle' => 'Registration, KYC verification and member lifecycle',
         'permission' => 'member.view',
         'model' => Member::class,
-        'search' => ['member_no', 'first_name', 'last_name', 'phone', 'email', 'national_id'],
+        'with' => ['branch'],
+        'search' => ['member_no', 'first_name', 'last_name', 'phone', 'email', 'national_id', 'nida_no'],
         'sort' => ['member_no', 'first_name', 'last_name', 'status', 'joined_on'],
         'default_sort' => 'member_no',
+        'filters' => [
+            'status' => [
+                'label' => 'Status',
+                'options' => [
+                    'pending' => 'Pending', 'submitted' => 'Submitted', 'verified' => 'Verified',
+                    'active' => 'Active', 'suspended' => 'Suspended', 'exited' => 'Exited',
+                ],
+            ],
+            'branch_id' => ['label' => 'Branch', 'options' => $branchOptions],
+            'member_category' => [
+                'label' => 'Category',
+                'options' => ['ordinary' => 'Ordinary', 'associate' => 'Associate', 'honorary' => 'Honorary', 'corporate' => 'Corporate'],
+            ],
+        ],
         'columns' => [
             ['label' => 'Member No', 'field' => 'member_no', 'type' => 'strong'],
-            ['label' => 'Full name', 'value' => fn ($m) => $m->full_name],
+            ['label' => 'Full name', 'type' => 'avatar', 'value' => fn (Member $m) => [
+                'url' => $m->photoUrl(),
+                'name' => $m->full_name,
+                'initials' => $m->initials(),
+            ]],
             ['label' => 'Phone', 'field' => 'phone'],
             ['label' => 'Branch', 'field' => 'branch.name'],
             ['label' => 'Category', 'field' => 'member_category', 'type' => 'title'],
@@ -96,7 +115,7 @@ return [
             ['label' => 'New this month', 'value' => fn () => number_format(Member::where('created_at', '>=', now()->startOfMonth())->count())],
         ],
         'form' => [
-            'title' => 'Register member',
+            'title' => 'Quick add member',
             'fields' => [
                 ['name' => 'first_name', 'label' => 'First name', 'required' => true],
                 ['name' => 'middle_name', 'label' => 'Middle name'],
@@ -129,6 +148,109 @@ return [
         // generic edit form must not expose the status field.
         'editable' => 'member.update',
         'update_exclude' => ['status'],
+        'toolbar_actions' => fn () => view('modules.members.toolbar')->render(),
+        'actions' => [
+            'verify' => [
+                'label' => 'Verify application',
+                'permission' => 'member.verify',
+                'visible' => fn (Member $member) => in_array($member->status, ['pending', 'submitted'], true),
+                'fields' => [
+                    ['name' => 'notes', 'label' => 'Verification notes', 'type' => 'textarea'],
+                ],
+                'call' => function (Member $member, array $data, $user) {
+                    $member->forceFill([
+                        'status' => 'verified',
+                        'verified_by' => $user?->id,
+                        'verified_at' => now(),
+                    ])->save();
+                    if (! empty($data['notes'])) {
+                        $member->notes = trim(($member->notes ? $member->notes."\n" : '').'[VERIFIED '.now()->format('d M Y').'] '.$data['notes']);
+                        $member->save();
+                    }
+                },
+                'submit' => 'Mark verified',
+                'success' => 'Application verified — ready for activation.',
+            ],
+            'activate' => [
+                'label' => 'Activate',
+                'permission' => 'member.activate',
+                'visible' => fn (Member $member) => in_array($member->status, ['pending', 'submitted', 'verified'], true),
+                'fields' => [
+                    ['name' => 'membership_fee', 'label' => 'Membership fee (TZS)', 'type' => 'number'],
+                ],
+                'call' => function (Member $member, array $data, $user) {
+                    $member->forceFill([
+                        'status' => 'active',
+                        'verified_by' => $member->verified_by ?? $user?->id,
+                        'verified_at' => $member->verified_at ?? now(),
+                        'joined_on' => $member->joined_on ?? now()->toDateString(),
+                        'membership_fee' => isset($data['membership_fee']) ? (float) $data['membership_fee'] : $member->membership_fee,
+                    ])->save();
+                },
+                'submit' => 'Activate membership',
+                'success' => 'Membership activated.',
+            ],
+            'suspend' => [
+                'label' => 'Suspend',
+                'permission' => 'member.activate',
+                'visible' => fn (Member $member) => $member->status === 'active',
+                'fields' => [
+                    ['name' => 'reason', 'label' => 'Reason for suspension', 'type' => 'textarea', 'required' => true],
+                ],
+                'call' => function (Member $member, array $data, $user) {
+                    $member->forceFill(['status' => 'suspended'])->save();
+                    $member->notes = trim(($member->notes ? $member->notes."\n" : '').'[SUSPENDED '.now()->format('d M Y').'] '.($data['reason'] ?? ''), "\n");
+                    $member->save();
+                },
+                'submit' => 'Suspend member',
+                'success' => 'Member suspended.',
+            ],
+            'reinstate' => [
+                'label' => 'Reinstate',
+                'permission' => 'member.activate',
+                'visible' => fn (Member $member) => $member->status === 'suspended',
+                'call' => function (Member $member) {
+                    $member->forceFill(['status' => 'active'])->save();
+                    $member->notes = trim(($member->notes ? $member->notes."\n" : '').'[REINSTATED '.now()->format('d M Y').']', "\n");
+                    $member->save();
+                },
+                'confirm' => 'Reinstate this membership?',
+                'success' => 'Membership reinstated.',
+            ],
+            'exit' => [
+                'label' => 'Exit / terminate',
+                'permission' => 'member.exit',
+                'visible' => fn (Member $member) => $member->status !== 'exited',
+                'fields' => [
+                    ['name' => 'exit_type', 'label' => 'Exit type', 'type' => 'select', 'options' => ['resignation' => 'Resignation', 'termination' => 'Termination', 'deceased' => 'Deceased', 'other' => 'Other'], 'required' => true],
+                    ['name' => 'reason', 'label' => 'Reason / settlement notes', 'type' => 'textarea'],
+                ],
+                'call' => function (Member $member, array $data, $user) {
+                    $member->forceFill(['status' => 'exited'])->save();
+                    $member->notes = trim(($member->notes ? $member->notes."\n" : '').'[EXIT '.strtoupper($data['exit_type'] ?? 'other').' '.now()->format('d M Y').'] '.($data['reason'] ?? ''), "\n");
+                    $member->save();
+                },
+                'submit' => 'Process exit',
+                'success' => 'Member exit processed.',
+            ],
+            'transfer' => [
+                'label' => 'Transfer branch',
+                'permission' => 'member.transfer',
+                'visible' => fn (Member $member) => $member->status === 'active',
+                'fields' => [
+                    ['name' => 'branch_id', 'label' => 'New branch', 'type' => 'select', 'options' => $branchOptions, 'required' => true],
+                    ['name' => 'reason', 'label' => 'Reason for transfer', 'type' => 'textarea'],
+                ],
+                'call' => function (Member $member, array $data, $user) {
+                    $member->forceFill(['branch_id' => (int) $data['branch_id']])->save();
+                    $reason = trim((string) ($data['reason'] ?? ''));
+                    $member->notes = trim(($member->notes ? $member->notes."\n" : '').'[TRANSFER '.now()->format('d M Y').'] to branch #'.$data['branch_id'].($reason !== '' ? ' — '.$reason : ''), "\n");
+                    $member->save();
+                },
+                'submit' => 'Transfer member',
+                'success' => 'Member transferred to the selected branch.',
+            ],
+        ],
     ],
 
     /* ------------------------------------------------------------------ */
@@ -1223,7 +1345,11 @@ return [
             ],
         ],
         'columns' => [
-            ['label' => 'User', 'field' => 'name', 'type' => 'strong'],
+            ['label' => 'User', 'type' => 'avatar', 'value' => fn (User $u) => [
+                'url' => $u->avatarUrl(),
+                'name' => $u->name,
+                'initials' => $u->initials(),
+            ]],
             ['label' => 'Username', 'field' => 'username'],
             ['label' => 'Employee No', 'field' => 'employee_no'],
             ['label' => 'Email', 'field' => 'email'],

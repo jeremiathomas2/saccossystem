@@ -130,4 +130,9 @@ class User extends Authenticatable
     {
         return initials($this->name);
     }
+
+    public function avatarUrl(): ?string
+    {
+        return $this->avatar_path ? asset('storage/'.$this->avatar_path) : null;
+    }
 }
