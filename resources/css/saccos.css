@@ -2332,6 +2332,17 @@ body.hd .rail {
     .tools {
         width: 100%;
         flex-wrap: wrap;
+        justify-content: flex-end;
+        row-gap: 8px;
+    }
+    /* the member portal has no search box — keep its icon cluster on the
+       title row instead of dropping it to an empty second row */
+    header:not(:has(.sr)) .tools {
+        width: auto;
+        flex: 0 0 auto;
+    }
+    .ti {
+        min-width: 0;
     }
     h1 {
         font-size: 22px;

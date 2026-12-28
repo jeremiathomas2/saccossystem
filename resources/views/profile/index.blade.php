@@ -64,12 +64,9 @@
 @else
     <div class="g" style="margin-top:14px">
         <div class="c s4">
-            <div class="flex" style="gap:14px;align-items:center;margin-bottom:14px">
-                <x-avatar :url="$user->avatarUrl()" :name="$user->name" :initials="$user->initials()" size="xl" />
-                <div style="min-width:0">
-                    <b style="font-size:16px">{{ $user->name }}</b>
-                    <div class="lb">{{ $role?->name ?? 'Staff' }}</div>
-                </div>
+            <div style="margin-bottom:14px">
+                <b style="font-size:16px">{{ $user->name }}</b>
+                <div class="lb">{{ $role?->name ?? 'Staff' }}</div>
             </div>
             @include('partials.photo-upload', [
                 'subject' => $user,
